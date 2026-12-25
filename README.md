@@ -1,0 +1,143 @@
+# Bowling Lab (V11)
+
+Interactive 3D **bowling releasing arm** physics simulation built in WebGL 2 and Python (NumPy) for a 1st-year, 1st-semester engineering physics project.
+
+**Live Demo:** https://bowling-lab-three.vercel.app
+
+![Pitch & Delivery](https://img.shields.io/badge/pitch-20.12%20m%20cricket%20pitch-006e70)
+![Simulation](https://img.shields.io/badge/precomputed%20cases-240%20sweep%20%2B%203%20fast-183441)
+![CAD Parts](https://img.shields.io/badge/Fusion%20360%20CAD-96%20solids-e3541b)
+
+---
+
+## Overview
+
+This project models a mechanical cricket bowling arm from backswing through release, flight, pitch bounce, and wicket impact:
+
+1. **Mechanical model (CAD-backed):** A 96-part Fusion 360 assembly (`780 mm` nominal arm radius, with `750 mm` and `800 mm` arm variants) driven through a `2:1` gear stage (`18T` pinion → `36T` shoulder gear), wrist linkage, pushrod-actuated thumb gate, and spring-return finger.
+2. **Forward rigid-ball contact solver (`physics.py` / `pitchphysics.py`):** Precomputes **240** planar cases at `0.25 ms` timesteps with polygon contact resolution, Coulomb friction, spin generation, and pitch bounce — plus **3** high-speed presets (`30`, `32`, `34 rad/s`) that add aerodynamic drag and Magnus lift.
+3. **Interactive WebGL 2 browser lab (`lab.js` / `index.html`):** Renders the full CAD mesh on a `20.12 m` cricket pitch with camera presets, velocity/force vectors, live joint tables, graphs, run pinning/comparison, wicket-hit replay, CSV export, and a real-time **Manual · coupled arm** inverse-dynamics mode.
+
+---
+
+## Features & Modes
+
+- **Delivery modes**
+  - **Manual · coupled arm:** Adjust release speed (`65–145 km/h`), elevation (`-10°` to `+4°`), spin (`-1500` to `+1500 rpm`), pitch restitution (`0.20–0.85`), and pitch friction (`0–0.65`). Solves the coupled planar arm swing in real time and predicts flight with drag, Magnus lift, bounce, and stump impact.
+  - **Fast presets:** `96 km/h` (`30 rad/s`), `102 km/h` (`32 rad/s`), and `108 km/h` (`34 rad/s`) precomputed deliveries.
+  - **Original machine · adjustable:** Explore all **240** NumPy forward-contact runs across:
+    - Arm radius: `750`, `780`, `800 mm`
+    - Wrist motion: `-10°`, `0°`, `+10°` fixed, or flick `-10° → +10°`
+    - Peak angular speed: `4`, `5.035`, `6`, `7 rad/s`
+    - Thumb timing: `-60`, `0`, `+60`, `+120 ms`, or hold closed
+- **Views & cameras:** `Full pitch`, `Follow delivery`, `Split view` (with wrist close-up, front fork plate hidden), `Orbit`, `Drive`, `Side`, `Grip`, and `Wicket replay` (drag to rotate, Shift-drag to pan, scroll to zoom).
+- **Analysis tools:** Velocity (`v`) and net force (`F`) vector overlays, trajectory traces, step-by-step guided phases, pin-and-compare run overlay, selectable metric plots (torques, powers, ball energy, orbital angular momentum, spin, velocities, forces), live joint kinematics/torque table, and one-click CSV export.
+
+---
+
+## Physics Model
+
+### Core Parameters
+
+| Quantity | Value | Notes |
+| --- | --- | --- |
+| Ball mass ($m$) | `0.16 kg` | Uniform solid sphere (`160 g`) |
+| Ball radius ($R$) | `0.036 m` | `36 mm` |
+| Inertia factor ($I / mR^2$) | `0.4` | Equivalent uniform sphere |
+| Shoulder pivot | `(0, 1.32) m` | Ground at `z = 0` |
+| Wrist pivot offset | `r - 0.13 m` | `0.65 m` for `r = 0.78 m` |
+| Gear ratio | `2:1` | `18T` pinion → `36T` shoulder gear |
+| Pitch length | `20.12 m` | Near stumps at `-1.45 m`, far stumps at `18.67 m` |
+| Grip friction ($\mu_{\text{grip}}$) | `0.28` | Coulomb impulse contact in `physics.py` |
+| Pitch friction ($\mu_{\text{turf}}$) | `0.32` | Default in Manual mode; fixed in sweep |
+| Pitch restitution ($e$) | `0.56` | Default in Manual mode; fixed in sweep |
+| Air density ($\rho$) | `1.2 kg/m³` | Used in Manual mode and `pitchphysics.py` |
+| Drag coefficient ($C_d$) | `0.45` | Quadratic drag |
+| Magnus lift coefficient ($C_l$) | `0.6 × (Rω / v)` | Signed cross-product lift $\propto \boldsymbol{\omega} \times \mathbf{v}$ |
+| Stump assembly | `1.05 kg`, `0.711 m` | Hinged base, $I = mL^2/3$, `e = 0.45`, `μ = 0.24` |
+
+Link masses used in `lab.js` (integrated from CAD mesh volumes and `V7_mass.json`): arm beam `15.35 kg`, wrist assembly `1.81 kg`, thumb gate `0.204 kg`, finger `0.098 kg`, driver `0.019 kg`, rod `0.012 kg`, and pinion `0.589 kg`.
+
+### Governing Equations
+
+- **Ball contact & bounce:** Normal impulse updates vertical velocity $v_z' = -e v_z$; tangential Coulomb impulse is clamped to $\pm \mu \Delta v_n$, coupling horizontal slip and spin:
+  $$\Delta v_x = \operatorname{clip}\!\left(-\frac{v_x - R\omega}{1 + 1/K},\; -\mu \Delta v_n,\; \mu \Delta v_n\right), \qquad \Delta\omega = -\frac{\Delta v_x}{K R}$$
+- **Flight with air forces (`pitchphysics.py` and Manual mode):**
+  $$\mathbf{a} = \mathbf{g} + \frac{\rho \pi R^2}{2 m}\left(-C_d \|\mathbf{v}\|\mathbf{v} + 0.6 R\omega \begin{bmatrix} v_z \\ -v_x \end{bmatrix}\right)$$
+  (with positive $\omega$ corresponding to topspin about $+y$, and negative $\omega$ to backspin).
+- **Joint torques & power:** Planar rigid-body inverse dynamics sums $I\alpha$ and $(\mathbf{r}_{\text{cm}} - \mathbf{r}_j) \times m(\mathbf{a}_{\text{cm}} - \mathbf{g})$ across downstream links plus ball reaction loads, reflecting pinion inertia through the `2:1` gear ratio.
+
+### Sample Manual-Mode Outputs (`check11.cjs`)
+
+| Speed | Elevation | Spin | Release Time | Peak \|Shoulder Torque\| | Outcome |
+| --- | --- | --- | --- | --- | --- |
+| `96 km/h` | `-2.4°` | `-590 rpm` | `0.492 s` | `1,339 N·m` | Wicket hit · Bounce at `15.93 m` · `48.8 cm` high |
+| `96 km/h` | `-10°` | `-590 rpm` | `0.500 s` | `1,578 N·m` | Wicket hit · Bounce at `10.25 m` · `70.7 cm` high |
+| `130 km/h` | `-2.4°` | `-590 rpm` | `0.473 s` | `2,438 N·m` | Wicket hit · Bounce at `19.90 m` · `5.5 cm` high |
+| `130 km/h` | `-10°` | `-590 rpm` | `0.479 s` | `2,877 N·m` | Over the wicket · Bounce at `11.25 m` · `87.8 cm` high |
+
+> **Engineering insight:** Accelerating a ~15.35 kg arm beam up to `96–130 km/h` over a short ~`0.07–0.08 s` drive ramp requires **~1.3–2.9 kN·m** of peak shoulder torque. A real prototype would need lower beam inertia, a longer acceleration arc, a flywheel/spring assist, or lower target speed.
+
+---
+
+## Verification
+
+- **Manual coupled-arm check (`node check11.cjs`):** All **36** combinations of speed (`65, 96, 130, 145 km/h`), angle (`-10°, -2.4°, 4°`), and spin (`-1500, -590, 1500 rpm`) passed exact launch velocity/angle matching, finite monotonic timelines, and power-vs-energy derivative checks with a maximum relative residual of **`3.78 × 10⁻⁹`**.
+- **240-case NumPy sweep (`runs.json`):** All **240** parameter-sweep entries (`r, w, o, d`) pass force balance, retention/flight, bounce restitution & spin transfer, ballistic energy conservation, and gravity balance checks, with a peak link work-energy residual of **`7.25 × 10⁻⁵ J`**.
+  - *Note:* `runs.json` stores `243` keys (`240` comma-separated sweep cases plus the `'30'`, `'32'`, `'34'` fast presets generated with `pitchphysics.py`). Running `verify.py` unmodified will stop at `assert len(db)==240`; filter to keys containing `,` to verify the 240 sweep cases directly.
+
+---
+
+## Limitations & Simplifications
+
+- **Planar (2D) dynamics:** Lateral ball movement (swing, seam deviation, yaw) and out-of-plane forces are omitted.
+- **Prescribed motion & ideal spin in Manual mode:** Manual mode holds the ball ideally until release and applies an ideal spin couple rather than solving finger slip/contact. Use **Original machine · adjustable** for the contact-impulse release model.
+- **Mechanical idealizations:** No motor torque saturation, drivetrain losses, spring deformation/stress analysis, or CAD clearance/interference validation. Gear tooth profiles are approximate; the spring graphic is illustrative.
+- **Windowed impact readouts:** Force, acceleration, and torque readouts use short averaging windows, so displayed impact peaks depend on window length.
+- **Wicket post-impact:** Models a single uniform hinged 3-stump block and omits air drag after stump contact and secondary wood-on-wood collisions.
+- **No experimental calibration:** Results are analytical/numerical model predictions only.
+
+---
+
+## Repository Structure
+
+| File / Folder | Purpose |
+| --- | --- |
+| `index.html` | Self-contained built simulator (same artifact deployed to Vercel) |
+| `index.template` | HTML/CSS template with `__MESH__`, `__RUNS__`, and `__ENGINE__` placeholders |
+| `lab.js` | WebGL 2 renderer, Manual inverse-dynamics solver, flight integrator, and wicket collision |
+| `preview.py` | Local Python preview server serving `http://127.0.0.1:8767/` |
+| `physics.py` | Forward planar rigid-ball contact solver generating the 240 sweep cases |
+| `pitchphysics.py` | Extended solver adding quadratic air drag and Magnus lift beyond `0.85 m` |
+| `verify.py` | Numerical consistency checks (force balance, energy, gravity, bounce) |
+| `run11.py` | Rebuilds standalone `BowlingLab_V11.html` from template, JSON data, and `lab.js` |
+| `check11.cjs` | Node.js verification script for Manual coupled-arm mode (36 cases) |
+| `fusion.json` | Triangulated 96-part Fusion 360 mesh data |
+| `runs.json` | Precomputed 240 sweep cases + 3 fast presets (base64 Float32 arrays) |
+| `V7_mass.json`, `V4B_750_mass.json`, `V4B_800_mass.json` | CAD mass/volume records for the arm variants |
+| `cad/V7.f3d`, `cad/V7.step` | Native Fusion 360 archive and STEP CAD exports |
+
+---
+
+## Running Locally
+
+### Option 1: Open directly
+Open `index.html` in a WebGL 2-capable browser (Chrome, Edge, Safari, or Firefox).
+
+### Option 2: Local preview server
+```bash
+python3 preview.py
+```
+Then visit `http://127.0.0.1:8767/`.
+
+### Option 3: Recompute or rebuild (requires Python + NumPy, or Node.js)
+```bash
+# Re-run the 240-case NumPy sweep (overwrites runs.json)
+python3 physics.py
+
+# Rebuild standalone HTML (writes BowlingLab_V11.html)
+python3 run11.py --build
+
+# Verify Manual coupled-arm mode (36 cases)
+node check11.cjs
+```

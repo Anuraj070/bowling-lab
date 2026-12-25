@@ -1,0 +1,9 @@
+cad/
+*.py
+*.cjs
+*.json
+*.template
+lab.js
+README.md
+.git/
+.gitignore
