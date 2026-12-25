@@ -33,7 +33,10 @@ This project models a buildable mechanical cricket bowling arm from backswing th
 - **Physics storytelling & engineering instrumentation:**
   - **Air compare overlay:** Plots the real trajectory alongside a purple dashed **No-Magnus (drag only)** curve and white dotted **Vacuum (no air)** parabola, plus live readouts of aerodynamic drag speed loss (`km/h`), Magnus carry shift (`m`), and vertical stump deflection (`cm`).
   - **NEMA 34 feasibility gauge:** Compares required peak ideal motor torque (`T_sh / 3`) against a real NEMA 34 continuous/peak envelope (`12 N·m` rated / `20 N·m` short pulse) — green (`7.5 / 12 N·m`) in benchtop lab tests vs. red overload (`183 vs. 12 N·m`) at match pace, highlighting where flywheel or spring assist is needed.
-- **Views & cameras:** `Full pitch`, `Follow delivery`, `Split view` (full rig + wrist close-up with front fork plate hidden), `Orbit`, `Drive` (NEMA 34 + `3:1` belt + pulley rotation index marks + dual 6204 pillow blocks + encoder), `Side`, `Grip`, and `Wicket replay` (drag to rotate, Shift-drag to pan, scroll to zoom).
+- **Views & cameras (17 presets + full 3D orbit):**
+  - **Broadcast & pitch views:** `Full pitch`, `Follow`, `Bowler POV` (behind V9 down the pitch), `Batter POV` (behind far stumps facing incoming delivery), `Bounce` (low turf-level skid/bounce cam), `Wicket` (always-accessible stump impact cam), and `Pitch side` (flat orthographic Magnus comparison profile).
+  - **CAD inspection views:** `Split view` (full rig + **independently draggable** wrist cutaway with front fork hidden), `Drive`, `Grip`, `Hero 3/4`, `Front`, `Rear`, `Side L`, `Side R`, `Top` (plan ortho checking crease legality), and `Low`.
+  - **Interactive camera tools:** **Focus** target selector (`Machine`, `Drive`, `Wrist`, `Ball`, `Bounce`, `Wicket`, `Full pitch`), **3D Persp / Ortho** toggle (`P`), clickable live **3D axis gizmo**, Prev/Next angle stepper (`[` / `]`), right-drag or Shift-drag pan, pinch/scroll zoom, double-click re-center, and `WASD`/Arrow key orbit (`R` resets view).
 - **Analysis tools:** Velocity (`v`) and net force (`F`) vector overlays, trajectory traces, step-by-step guided phases, pin-and-compare run overlay, selectable metric plots, live joint kinematics/torque table, and one-click CSV export.
 
 ---

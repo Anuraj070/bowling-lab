@@ -4,30 +4,50 @@ if(!gl){$('phase').textContent='Enable WebGL 2 or open in Chrome';throw Error('W
 const vs=`#version 300 es
 in vec3 p,n,c;
 uniform vec3 right,up,eye,center,origin,offset;
-uniform vec2 scale,turn;uniform float roll;
+uniform vec2 scale,turn;uniform float roll,persp,camDist,tanHalf;
 uniform highp int pass;
 out vec3 normal,pos,color;
+out vec2 ndcXY;
 vec3 rot(vec3 a){a.yz=mat2(cos(roll),sin(roll),-sin(roll),cos(roll))*a.yz;return vec3(turn.x*a.x+turn.y*a.z,a.y,turn.x*a.z-turn.y*a.x);}
 void main(){
- if(pass==3){gl_Position=vec4(p.xy,.9999,1.);pos=p;color=c;normal=vec3(0,0,1);return;}
+ if(pass==3){gl_Position=vec4(p.xy,.9999,1.);ndcXY=p.xy;pos=p;color=c;normal=vec3(0,0,1);return;}
  pos=rot(p-origin)+offset;normal=rot(n);color=c;
- if(pass==1){pos.xy+=pos.z*vec2(.44,.30);pos.z=.002;}
+ if(pass==1){pos.xy+=pos.z*vec2(.44,.30);pos.z=.003;}
  vec3 d=pos-center;
- gl_Position=vec4(dot(d,right)*scale.x,dot(d,up)*scale.y,-dot(d,eye)/100.,1.);
+ if(persp>.5){
+  float zf=camDist-dot(d,eye);
+  float aspect=scale.y/scale.x;
+  float x=dot(d,right)/(tanHalf*aspect);
+  float y=dot(d,up)/tanHalf;
+  float zN=.05,zF=600.;
+  float zClip=((zF+zN)*zf-2.*zF*zN)/(zF-zN);
+  gl_Position=vec4(x,y,zClip,zf);
+ }else{
+  gl_Position=vec4(dot(d,right)*scale.x,dot(d,up)*scale.y,-dot(d,eye)/400.,1.);
+ }
 }`;
 const fs=`#version 300 es
 precision highp float;
 in vec3 normal,pos,color;
+in vec2 ndcXY;
 uniform highp int pass;
-uniform vec3 eye,origin,center;
+uniform vec3 right,up,eye,origin,center;
+uniform vec2 scale;
+uniform float persp,tanHalf;
 out vec4 frag;
 float hash(vec2 v){vec3 a=fract(vec3(v.xyx)*vec3(.1031,.103,.0973));a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 void main(){
  if(pass==3){
-  float t=clamp(pos.y*.5+.5,0.,1.);
+  float sy=ndcXY.y;
+  if(persp>.5&&origin.x<=.5){
+   float aspect=scale.y/scale.x;
+   vec3 ray=normalize(-eye+right*(ndcXY.x*tanHalf*aspect)+up*(ndcXY.y*tanHalf));
+   sy=ray.z*2.4;
+  }
+  float t=clamp(ndcXY.y*.5+.5,0.,1.);
   vec3 sky=origin.x>.5
    ? mix(vec3(.062,.122,.166),vec3(.112,.210,.275),pow(t,.85))
-   : (pos.y<0. ? mix(vec3(.24,.46,.30),vec3(.78,.86,.91),smoothstep(-.35,0.,pos.y)) : mix(vec3(.82,.89,.94),vec3(.48,.68,.84),pow(pos.y,.72)));
+   : (sy<0. ? mix(vec3(.24,.46,.30),vec3(.78,.86,.91),smoothstep(-.35,0.,sy)) : mix(vec3(.82,.89,.94),vec3(.46,.66,.83),pow(min(sy,1.),.72)));
   frag=vec4(sky,1.);return;
  }
  if(pass==1){frag=vec4(.022,.058,.066,.26);return;}
@@ -202,10 +222,76 @@ function drawBackdrop(dark){
  u3('origin',[dark?1:0,0,0]);gl.drawArrays(gl.TRIANGLES,...sets['sky']);
  gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
 }
-let view='pitch',yaw=-.16,tilt=.53,zoom=1,pan=[0,0,0],project,R,U,width,height,span;
+const TAN_HALF=Math.tan(21*D);
+const CAM_PRESETS={
+ pitch:    {yaw:-.16, tilt:.48, target:'pitch',   persp:true},
+ guide:    {yaw:-.14, tilt:.14, target:'ball',    persp:true},
+ mechanism:{yaw: .50, tilt:.26, target:'machine', persp:true},
+ bowler:   {yaw:-1.49,tilt:.085,target:'bowler',  persp:true},
+ batter:   {yaw: 1.545,tilt:.045,target:'batter', persp:true},
+ bounce:   {yaw:-.26, tilt:.13, target:'bounce',  persp:true},
+ wicket:   {yaw:-.78, tilt:.28, target:'wicket',  persp:true},
+ drive:    {yaw:-2.35,tilt:.26, target:'drive',   persp:true},
+ grip:     {yaw: .58, tilt:.20, target:'wrist',   persp:true},
+ hero:     {yaw: .58, tilt:.30, target:'machine', persp:true},
+ front:    {yaw: 1.5708,tilt:.04,target:'machine',persp:false},
+ rear:     {yaw:-2.54,tilt:.32, target:'machine', persp:true},
+ side:     {yaw: .00, tilt:.025,target:'machine', persp:false},
+ sideR:    {yaw: 3.1416,tilt:.025,target:'machine',persp:false},
+ pitchSide:{yaw: .00, tilt:.035,target:'pitch',   persp:false},
+ top:      {yaw: .00, tilt:1.545,target:'machine',persp:false},
+ low:      {yaw: .42, tilt:.02, target:'machine', persp:true},
+};
+const CYCLE_VIEWS=['pitch','bowler','batter','pitchSide','bounce','wicket','guide','mechanism','hero','front','side','rear','sideR','top','low','drive','grip'];
+let view='pitch',focusTarget='pitch',usePersp=true,yaw=-.16,tilt=.48,zoom=1,pan=[0,0,0],project,R,U,width,height,span;
+let mechYaw=.20,mechTilt=.10,mechZoom=1;
 let mountDz=.90,manualDz=.90;
+let activeCamDist=1,activePersp=false,activeSplit=.57,activeWidth=1,activeHeight=1;
 // Exact V9 benchtop prototype pivot coordinates (m, relative to V9 base Z=0; shifted vertically by mountDz)
 const shoulder0=[0,0,.55],w0=[0,0,.87],pin0=[.046,0,.922],mot0=[-.175,0,.29],wSrv0=[.046,0,.608];
+function setProjUniforms(pFlag,dist){
+ gl.uniform1f(loc('persp'),pFlag?1:0);
+ gl.uniform1f(loc('camDist'),dist);
+ gl.uniform1f(loc('tanHalf'),TAN_HALF);
+}
+function minTiltFor(cz,baseSpan){
+ const dist=Math.max(.2,(baseSpan/zoom)*.5/TAN_HALF);
+ if(!usePersp)return .005;
+ const s=(.06-cz)/dist;
+ return s>=.99?1.5:Math.max(-.24,Math.asin(Math.max(-1,s)));
+}
+function drawGizmo(){
+ const g=$('gizmo');if(!g)return;
+ const mech=view==='mechanism';
+ g.classList.toggle('mech',mech);
+ const eye=[Math.sin(yaw)*Math.cos(tilt),-Math.cos(yaw)*Math.cos(tilt),Math.sin(tilt)];
+ const rV=[Math.cos(yaw),Math.sin(yaw),0],uV=cross(eye,rV);
+ const axes=[
+  {v:[1,0,0],  lbl:'+X', col:'#e85b3a', view:'batter', tip:'Batter POV (+X)'},
+  {v:[-1,0,0], lbl:'−X', col:'#8c4b3c', view:'bowler', tip:'Bowler POV (−X)'},
+  {v:[0,1,0],  lbl:'+Y', col:'#3db87a', view:'sideR',  tip:'Side R · Belt (+Y)'},
+  {v:[0,-1,0], lbl:'−Y', col:'#2b7d59', view:'side',   tip:'Side L · Front (−Y)'},
+  {v:[0,0,1],  lbl:'+Z', col:'#4aa3f0', view:'top',    tip:'Top Plan (+Z)'},
+ ].map(a=>({...a,sx:dot(a.v,rV)*28,sy:-dot(a.v,uV)*28,sz:dot(a.v,eye)})).sort((a,b)=>a.sz-b.sz);
+ let s='';
+ for(const a of axes){
+  const main=a.lbl[0]==='+';
+  s+=`<line x1="0" y1="0" x2="${a.sx.toFixed(1)}" y2="${a.sy.toFixed(1)}" stroke="${a.col}" stroke-width="${main?2.2:1.4}" stroke-opacity="${a.sz<-.1?.45:.95}"/>`;
+  const rad=main?8.4:6.6;
+  s+=`<g class="axis-btn" data-gview="${a.view}"><title>${a.tip}</title><circle cx="${a.sx.toFixed(1)}" cy="${a.sy.toFixed(1)}" r="${rad}" fill="${a.col}" fill-opacity="${a.sz<-.15?.52:.98}" stroke="#0d2230" stroke-width="1"/><text x="${a.sx.toFixed(1)}" y="${(a.sy+2.8).toFixed(1)}" text-anchor="middle" fill="#fff" font-size="${main?7.4:6.6}" font-weight="700">${a.lbl}</text></g>`;
+ }
+ s+=`<g class="axis-btn" data-gview="hero"><title>Hero 3/4 Isometric</title><circle cx="0" cy="0" r="5.2" fill="#eef4f7" stroke="#0d2230" stroke-width="1.2"/></g>`;
+ g.innerHTML=s;
+ g.querySelectorAll('[data-gview]').forEach(el=>el.onclick=e=>{e.stopPropagation();preset(el.dataset.gview)});
+}
+function syncCamUI(){
+ const yawDeg=Math.round(((yaw/D)%360+540)%360-180);
+ const tiltDeg=Math.round(tilt/D);
+ const ro=$('camReadout');if(ro)ro.textContent=`${yawDeg}° · ${tiltDeg}° · ${zoom.toFixed(1)}×`;
+ const ft=$('focusTarget');if(ft&&ft.value!==focusTarget)ft.value=focusTarget;
+ const pb=$('projBtn');if(pb){pb.textContent=usePersp?'3D Persp':'Ortho';pb.classList.toggle('on',usePersp)}
+ drawGizmo();
+}
 function scene(row){
  const dz=mountDz, sh=[0,0,.55+dz], mot=[-.175,0,.29+dz], lift=[0,0,dz];
  let a=row[5]*D,b=a+row[9]*D,c=b+row[6]*D;
@@ -214,43 +300,78 @@ function scene(row){
  width=canvas.clientWidth;height=canvas.clientHeight;
  let ratio=Math.min(devicePixelRatio,2);
  if(canvas.width!==Math.round(width*ratio)||canvas.height!==Math.round(height*ratio)){canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio)}
+ activeWidth=width;activeHeight=height;
  gl.viewport(0,0,canvas.width,canvas.height);
+ const mech=view==='mechanism', split=width>600?.57:.5;
+ activeSplit=split;
+ let vw=mech?width*split:width;
+ let baseCenter=[0,.05,.52+dz*.52], baseSpan=Math.max(1.38+dz*.82,(1.32+dz*.78)*height/vw);
+ const bx=(impact?impact[1]/1000:14.2);
+ if(view==='bowler'){
+  baseCenter=[6.6,0,.78+dz*.26];baseSpan=Math.max(10.0,8.8*height/vw);
+ }else if(view==='batter'){
+  baseCenter=[9.9,0,.72];baseSpan=Math.max(9.8,8.8*height/vw);
+ }else if(focusTarget==='pitch'){
+  const ext=Math.max(strike||manual?20.5:Math.max(3.6,rows.at(-1)[1]/1000+.8),saved?.rows.at(-1)[1]/1000||0);
+  baseCenter=strike||manual?[9.25,0,.56+dz*.28]:[(ext-.92)/2,0,.56+dz*.35];
+  baseSpan=strike||manual?Math.max(7.2,24.6*height/vw):Math.max(2.0+dz*.6,(ext+1.4)*height/vw);
+ }else if(focusTarget==='machine'){
+  baseCenter=[0,.04,.48+dz*.50];
+  baseSpan=Math.max(1.56+dz*.95,(1.44+dz*.88)*height/vw);
+ }else if(focusTarget==='drive'){
+  baseCenter=[-.08,.08,.39+dz];
+  baseSpan=Math.max(.58,.66*height/vw);
+ }else if(focusTarget==='wrist'){
+  baseCenter=add(W,turn([0,0,.068],b));
+  baseSpan=Math.max(.26,.28*height/vw);
+ }else if(focusTarget==='bounce'){
+  baseCenter=[bx,0,.22];
+  baseSpan=Math.max(2.1,2.4*height/vw);
+ }else if(focusTarget==='wicket'){
+  const u=strike?Math.max(0,Math.min(1,(clock-strike[0]-.025)/.41)):0,sm=u*u*(3-2*u);
+  baseCenter=[19.29+.22*sm,0,.46];
+  baseSpan=Math.max(1.38+.62*sm,(2.05+2.6*sm)*height/vw);
+ }else if(focusTarget==='ball'){
+  const d=Math.max(0,ball[0]-.15),g=d*d/(d*d+1.4);
+  baseCenter=[d*.88+g*.12*d,0,(.58+dz*.7)*(1-g)+g*(.46+.48*ball[2])];
+  baseSpan=Math.max(1.65+dz*.55+1.1*g,(2.1+dz*.4+1.2*g)*height/vw);
+ }
+ if(mech){
+  gl.viewport(0,0,Math.round(canvas.width*split),canvas.height);
+  width*=split;
+ }
+ span=baseSpan/zoom;
+ const mt=minTiltFor(baseCenter[2]+pan[2],baseSpan);
+ if(tilt<mt)tilt=mt;
  let eye=[Math.sin(yaw)*Math.cos(tilt),-Math.cos(yaw)*Math.cos(tilt),Math.sin(tilt)];
  R=[Math.cos(yaw),Math.sin(yaw),0];U=cross(eye,R);
- let extent=Math.max(strike?20.5:2.2,rows.at(-1)[1]/1000,saved?.rows.at(-1)[1]/1000||0),cx=(extent-.92)/2;
- let center=add(pan,view==='grip'?add(W,turn([0,0,.068],b)):view==='pitch'?[9.14,0,.58+dz*.32]:[cx,0,.56+dz*.5]);
- span=(view==='grip'?Math.max(.26,.28*height/width):view==='pitch'?Math.max(7.2,23.2*height/width):Math.max(1.75+dz*.65,(extent+1.7)*height/width))/zoom;
+ let center=add(pan,baseCenter);
+ const camDist=Math.max(.22,span*.5/TAN_HALF);
+ activePersp=usePersp;activeCamDist=camDist;
+ let ppm=height/span;
+ project=p=>{
+  const d=sub(p,center);
+  if(usePersp){
+   const zf=camDist-dot(d,eye);
+   if(zf<=.08)return null;
+   const sx=dot(d,R)/(zf*TAN_HALF*(width/height));
+   const sy=dot(d,U)/(zf*TAN_HALF);
+   return [width*(.5+.5*sx),height*(.5-.5*sy)];
+  }
+  return [width/2+dot(d,R)*ppm,height/2-dot(d,U)*ppm];
+ };
+ for(let [k,v] of Object.entries({right:R,up:U,eye,center}))u3(k,v);
+ gl.uniform2f(loc('scale'),2*ppm/width,2/span);
+ setProjUniforms(usePersp,camDist);
+ gl.clear(gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
+ drawBackdrop(false);
+ gl.uniform1i(loc('pass'),2);render('ground');
  function releaseTrain(){
   render('FINGER',[-.044,0,.942],add(W,turn([-.044,0,.072],b)),b+row[29]*D);
   let crank=add(W,turn([.046,0,.002],b));
   render('DRIVER',[.046,0,.872],crank,c);
   render('ROD',[.060,0,.886],add(crank,turn([.014,0,.014],c)),b)
  }
- if(view==='wicket'){
-  let u=Math.max(0,Math.min(1,(clock-strike[0]-.025)/.41));u=u*u*(3-2*u);
-  center=add(pan,[19.29+.24*u,0,.46]);
-  span=Math.max(1.38+.7*u,(2.05+3*u)*height/width)/zoom;
- }
- if(view==='drive'){center=add(pan,[-.08,.08,.39+dz]);span=Math.max(.58,.66*height/width)/zoom}
- if(view==='guide'){
-  let d=Math.max(0,ball[0]-.15),g=d*d/(d*d+1.4);
-  center=add(pan,[d*.88+g*.12*d,0,(.58+dz*.7)*(1-g)+g*(.46+.48*ball[2])]);
-  span=Math.max(1.65+dz*.55+1.1*g,(2.1+dz*.4+1.2*g)*height/width)/zoom;
- }
- const mech=view==='mechanism', split=width>600?.57:.5;
- if(mech){
-  gl.viewport(0,0,Math.round(canvas.width*split),canvas.height);
-  span=Math.max(1.42+dz*.82,(1.35+dz*.78)*height/(width*split))/zoom;
-  center=add(pan,[0,.05,.52+dz*.52]);
-  width*=split;
- }
- let ppm=height/span;
- project=p=>[width/2+dot(sub(p,center),R)*ppm,height/2-dot(sub(p,center),U)*ppm];
- for(let [k,v] of Object.entries({right:R,up:U,eye,center}))u3(k,v);
- gl.uniform2f(loc('scale'),2*ppm/width,2/span);
- gl.clear(gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
- drawBackdrop(false);
- gl.uniform1i(loc('pass'),2);render('ground');
  function model(){
   render('pitch');wicket();
   if(dz>.01)render('stand');
@@ -263,11 +384,13 @@ function scene(row){
  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.enable(gl.STENCIL_TEST);gl.stencilFunc(gl.EQUAL,0,255);gl.stencilOp(gl.KEEP,gl.KEEP,gl.INCR);
  gl.uniform1i(loc('pass'),1);model();gl.disable(gl.STENCIL_TEST);gl.disable(gl.BLEND);gl.uniform1i(loc('pass'),0);model();
  overlay(row,ball);
+ syncCamUI();
  $('detail').hidden=!mech;$('hint').hidden=mech;
  if(view==='pitch'&&width>650){
   const ww=Math.round(canvas.width*.225),hh=Math.round(canvas.height*.265);
   gl.enable(gl.SCISSOR_TEST);gl.scissor(canvas.width-ww,canvas.height-hh,ww,hh);gl.viewport(canvas.width-ww,canvas.height-hh,ww,hh);
   gl.clear(gl.DEPTH_BUFFER_BIT);
+  setProjUniforms(false,1);
   drawBackdrop(true);
   const near=strike&&clock>strike[0]-.055,flying=exit&&clock>=exit[0],size=near?1.65:flying?.48:.28;
   u3('right',[1,0,0]);u3('up',[0,.16,.987]);u3('eye',[0,-.987,.16]);u3('center',flying?ball:add(W,turn([0,0,.068],b)));
@@ -279,11 +402,15 @@ function scene(row){
   const X=Math.round(canvas.width*split), ww=canvas.width-X,hh=canvas.height;
   gl.enable(gl.SCISSOR_TEST);gl.scissor(X,0,ww,hh);gl.viewport(X,0,ww,hh);
   gl.clear(gl.DEPTH_BUFFER_BIT);
-  drawBackdrop(true);
-  const size=Math.max(.24,.26*hh/ww);
-  u3('right',turn([.98,.199,0],a));u3('up',turn([-.02,.098,.995],a));
-  u3('eye',turn([.198,-.975,.1],a));u3('center',add(W,turn([.018,0,.060],a)));
+  const size=Math.max(.24,.26*hh/ww)/mechZoom;
+  const mr=turn([Math.cos(mechYaw),Math.sin(mechYaw),0],a);
+  const me=turn([Math.sin(mechYaw)*Math.cos(mechTilt),-Math.cos(mechYaw)*Math.cos(mechTilt),Math.sin(mechTilt)],a);
+  const mu=cross(me,mr);
+  const mDist=Math.max(.18,size*.5/TAN_HALF);
+  u3('right',mr);u3('up',mu);u3('eye',me);u3('center',add(W,turn([.014,0,.060],a)));
   gl.uniform2f(loc('scale'),2*hh/ww/size,2/size);
+  setProjUniforms(usePersp,mDist);
+  drawBackdrop(true);
   gl.uniform1i(loc('pass'),0);
   render(String(radius),shoulder0,sh,a);render('B'+radius,shoulder0,sh,a);releaseTrain();render('WRIST',w0,W,b);render('GATE',pin0,H,c);render('BALL',[0,0,.96],ball,row[11]);
   gl.disable(gl.SCISSOR_TEST);
@@ -291,9 +418,12 @@ function scene(row){
   $('action').textContent=exit&&clock>=exit[0]?'Ball clear':row[6]>94.9?'Gate open · ball on fingers':row[6]>0?'Thumb rotating':'Closed grip';
   $('angles').textContent='Wrist '+num(row[9],1)+'°   ·   Thumb '+num(row[6],1)+'° · Fingers '+num(row[29],1)+'°';
   $('overlay').style.clipPath='inset(0 '+((1-split)*100)+'% 0 0)';
-  let [sx,sy]=project(sh),r=height/span*.095;
-  let pts=Array.from({length:41},(_,i)=>{let t=(-65+(65+row[5])*i/40)*D;return [sx+r*Math.sin(t),sy-r*Math.cos(t)].join(',')}).join(' ');
-  $('overlay').insertAdjacentHTML('beforeend','<circle cx="'+sx+'" cy="'+sy+'" r="'+r+'" fill="none" stroke="white" stroke-dasharray="2 4"/><polyline points="'+pts+'" stroke="#ffbc57" stroke-width="4" fill="none"/>');
+  let sp=project(sh),r=activePersp?height/(2*mDist*TAN_HALF)*.095:height/span*.095;
+  if(sp){
+   let [sx,sy]=sp,pr=height/span*.095;
+   let pts=Array.from({length:41},(_,i)=>{let t=(-65+(65+row[5])*i/40)*D;return [sx+pr*Math.sin(t),sy-pr*Math.cos(t)].join(',')}).join(' ');
+   $('overlay').insertAdjacentHTML('beforeend','<circle cx="'+sx+'" cy="'+sy+'" r="'+pr+'" fill="none" stroke="white" stroke-dasharray="2 4"/><polyline points="'+pts+'" stroke="#ffbc57" stroke-width="4" fill="none"/>');
+  }
  }else $('overlay').style.clipPath='none';
 }
 let radius,wrist,omega,delay,idx,rows,exit,clock=0,playing=false,saved=null,dirty=true;
@@ -595,60 +725,78 @@ function chart(){
 }
 function overlay(p,ball){
  let out='';
- function line(points,color,w,dash=''){let pts=points.map(v=>project(v).join(',')).join(' ');out+=`<polyline points="${pts}" fill="none" stroke="${color}" stroke-linecap="round" stroke-width="${w}" stroke-dasharray="${dash}"/>`}
+ const okPt=pt=>pt&&Number.isFinite(pt[0])&&Number.isFinite(pt[1])&&Math.abs(pt[0])<8000&&Math.abs(pt[1])<8000;
+ function line(points,color,w,dash=''){
+  let seg=[];
+  function flush(){if(seg.length>1)out+=`<polyline points="${seg.join(' ')}" fill="none" stroke="${color}" stroke-linecap="round" stroke-width="${w}" stroke-dasharray="${dash}"/>`;seg=[];}
+  for(const v of points){const pr=project(v);if(okPt(pr))seg.push(pr[0].toFixed(1)+','+pr[1].toFixed(1));else flush();}
+  flush();
+ }
  function track(a,col,dash){let pts=a.map(r=>[r[1]/1000,0,r[2]/1000]);line(pts,'#0e232d45',5,dash);line(pts,col,2.6,dash)}
- if(view!=='grip'&&$('path').classList.contains('on')){
+ const showAero=['pitch','pitchSide','bowler','batter','bounce','guide'].includes(view)||focusTarget==='pitch';
+ if(view!=='grip'&&view!=='drive'&&$('path').classList.contains('on')){
   // Aerodynamic comparison ghost trajectories (Vacuum & No-Magnus drag-only)
-  if($('aeroBtn').classList.contains('on')&&noMagnusPts.length&&['pitch','orbit','side'].includes(view)){
+  if($('aeroBtn').classList.contains('on')&&noMagnusPts.length&&showAero){
    line(vacuumPts,'#ffffff99',1.8,'2 5');
    line(noMagnusPts,'#0e232d50',4,'7 5');
    line(noMagnusPts,'#c8a6ff',2.2,'7 5');
   }
-  if(manual&&!playing&&clock<=exit[0]+.001&&['pitch','orbit','side'].includes(view))track(rows.filter(r=>r[0]>=exit[0]&&r[0]<=wallTime),'#fff','5 6');
+  if(manual&&!playing&&clock<=exit[0]+.001&&showAero)track(rows.filter(r=>r[0]>=exit[0]&&r[0]<=wallTime),'#fff','5 6');
   if(saved)track(saved.rows,'#dab1ff','6 4');
   track(rows.filter(r=>r[0]<=clock),'#ffdfac','4 5');
   if(exit&&clock>=exit[0])track(rows.filter(r=>r[0]>=exit[0]&&r[0]<=Math.min(clock,impact?.[0]??Infinity,strike?.[0]??Infinity)),'#f33349','');
   if(impact&&clock>=impact[0])track(rows.filter(r=>r[0]>=impact[0]&&r[0]<=clock&&(!strike||r[0]<=strike[0])),'#56edff','');
   if(strike&&clock>strike[0])track(rows.filter(r=>r[0]>=strike[0]&&r[0]<=clock),'#ffbb42','');
  }
- if(view!=='wicket'&&view!=='grip'&&view!=='pitch'&&view!=='mechanism'&&view!=='drive'){
-  for(let i=1;i<=Math.floor(rows.at(-1)[1]/1000+.3);i++){let [x,y]=project([i-.92,-.71,.005]);out+=`<text x="${x}" y="${y+13}" text-anchor="middle" font-size="12" fill="#493e28">${i} m</text>`}
+ if(view==='pitchSide'||(focusTarget==='pitch'&&view!=='pitch'&&view!=='bowler'&&view!=='batter')){
+  const step=manual||strike?2:1;
+  for(let i=step;i<=Math.floor(rows.at(-1)[1]/1000+.3);i+=step){let pr=project([i-.92,-.71,.005]);if(okPt(pr))out+=`<text x="${pr[0]}" y="${pr[1]+13}" text-anchor="middle" font-size="11.5" fill="#3a3220">${i} m</text>`}
  }
  function arrow(v,z,label,col,scale){
   let m=Math.hypot(v,z);if(m<.05)return;
-  let [x,y]=project(ball),[u,h]=project(add(ball,[v,0,z])),theta=Math.atan2(h-y,u-x),len=Math.min(90,24+m*scale);
+  let pr=project(ball),ph=project(add(ball,[v,0,z]));if(!okPt(pr)||!okPt(ph))return;
+  let [x,y]=pr,[u,h]=ph,theta=Math.atan2(h-y,u-x),len=Math.min(90,24+m*scale);
   let X=x+len*Math.cos(theta),Y=y+len*Math.sin(theta);
   out+=`<g transform="translate(${x} ${y}) rotate(${theta/D})"><path d="M0 0H${len}" stroke="#142838" stroke-width="4"/><path d="M0 0H${len}" stroke="${col}" stroke-width="2.6"/><path d="M${len+6} 0l-10 -5v10Z" fill="${col}"/></g><text x="${X+12*Math.cos(theta)}" y="${Y+14*Math.sin(theta)}" fill="${col}" stroke="#132b36" stroke-width="3" paint-order="stroke" font-size="14" font-weight="bold">${label}</text>`
  }
  if($('vec').classList.contains('on')){arrow(p[3],p[4],'v','#66faff',10);arrow(.16*p[7],.16*p[8],'F','#ffe058',19)}
  if(view==='guide'){
   function tag(pt,label,dx,dy){
-   let [x,y]=project(pt),w=label.length*7+22,X=Math.max(w/2+5,Math.min(width-w/2-5,x+dx)),Y=Math.max(23,Math.min(height-25,y+dy));
+   let pr=project(pt);if(!okPt(pr))return;
+   let [x,y]=pr,w=label.length*7+22,X=Math.max(w/2+5,Math.min(width-w/2-5,x+dx)),Y=Math.max(23,Math.min(height-25,y+dy));
    out+='<path stroke="#152f40" stroke-width="1.6" d="M'+x+' '+y+' L'+X+' '+Y+'"/><circle cx="'+x+'" cy="'+y+'" r="4" fill="#ff7434" stroke="white"/><rect x="'+(X-w/2)+'" y="'+(Y-13)+'" width="'+w+'" height="26" rx="7" fill="#122f40"/><text text-anchor="middle" x="'+X+'" y="'+(Y+4)+'" fill="white" font-size="12">'+label+'</text>'
   }
   if(!exit||clock<exit[0]){tag([0,-.05,.55+mountDz],'Shoulder pivot',-105,45);tag(ball,p[6]>0?'Thumb opens':'Ball in grip',100,-35)}
-  else{let [x,y]=project(ball);out+='<circle cx="'+x+'" cy="'+y+'" r="13" stroke="white" stroke-width="2" fill="none"/>';tag(ball,clock<(impact?.[0]??Infinity)?'Free flight':'After impact',75,-57)}
+  else{let pr=project(ball);if(okPt(pr))out+='<circle cx="'+pr[0]+'" cy="'+pr[1]+'" r="13" stroke="white" stroke-width="2" fill="none"/>';tag(ball,clock<(impact?.[0]??Infinity)?'Free flight':'After impact',75,-57)}
  }
+ function legendBar(yOff){
+  if($('aeroBtn').classList.contains('on')&&noMagnusPts.length&&width>640){
+   out+='<g transform="translate(16 '+yOff+')"><rect width="268" height="24" rx="6" fill="#112d3ed9"/><line x1="10" y1="12" x2="28" y2="12" stroke="#f33349" stroke-width="2.6"/><text x="33" y="16" fill="#fff" font-size="11">Real</text><line x1="68" y1="12" x2="88" y2="12" stroke="#c8a6ff" stroke-width="2.2" stroke-dasharray="5 3"/><text x="93" y="16" fill="#e5d7ff" font-size="11">No Magnus</text><line x1="164" y1="12" x2="184" y2="12" stroke="#ffffffcc" stroke-width="1.8" stroke-dasharray="2 4"/><text x="189" y="16" fill="#dce7ee" font-size="11">Vacuum</text></g>';
+  }
+ }
+ if(['pitchSide','bowler','batter','bounce'].includes(view))legendBar(54);
  if(view==='pitch'){
   function label(x,y,str,bg='#112d3e'){
    let w=str.length*6.7+18;x=Math.max(w/2+3,Math.min(width-w/2-3,x));
    out+='<rect x="'+(x-w/2)+'" y="'+(y-12)+'" rx="6" width="'+w+'" height="24" fill="'+bg+'"/><text x="'+x+'" y="'+(y+4)+'" fill="white" font-size="12" text-anchor="middle">'+str+'</text>'
   }
-  let [l,h]=project([-.92,-1.85,0]),[r,k]=project([19.20,-1.85,0]);
-  out+='<path d="M'+l+' '+h+' L'+r+' '+k+'" stroke="white" stroke-width="1.5"/>';
-  for(let m of [0,5,10,15,20.12]){let [x,y]=project([m-.92,-1.85,0]);out+='<circle cx="'+x+'" cy="'+y+'" r="3" fill="white"/>';if(width>610||m===0||m>20)label(x,y+18,m+' m')}
-  let [x,y]=project(ball);
-  out+='<circle cx="'+x+'" cy="'+y+'" r="8" fill="#c22032" stroke="#fff" stroke-width="2"/>';
-  if(impact&&clock>=impact[0]){let [u,v]=project([impact[1]/1000,0,.036]);out+='<ellipse cx="'+u+'" cy="'+v+'" rx="11" ry="5" fill="none" stroke="#ffdb54" stroke-width="3"/>';label(u,v-54,'Bounce · '+num(impact[1]/1000+.92)+' m','#8d421b')}
+  let pl=project([-.92,-1.85,0]),pr=project([19.20,-1.85,0]);
+  if(okPt(pl)&&okPt(pr))out+='<path d="M'+pl[0]+' '+pl[1]+' L'+pr[0]+' '+pr[1]+'" stroke="white" stroke-width="1.5"/>';
+  for(let m of [0,5,10,15,20.12]){let pm=project([m-.92,-1.85,0]);if(!okPt(pm))continue;out+='<circle cx="'+pm[0]+'" cy="'+pm[1]+'" r="3" fill="white"/>';if(width>610||m===0||m>20)label(pm[0],pm[1]+18,m+' m')}
+  let pb=project(ball);
+  if(okPt(pb))out+='<circle cx="'+pb[0]+'" cy="'+pb[1]+'" r="8" fill="#c22032" stroke="#fff" stroke-width="2"/>';
+  if(impact&&clock>=impact[0]){let pi=project([impact[1]/1000,0,.036]);if(okPt(pi)){out+='<ellipse cx="'+pi[0]+'" cy="'+pi[1]+'" rx="11" ry="5" fill="none" stroke="#ffdb54" stroke-width="3"/>';label(pi[0],pi[1]-54,'Bounce · '+num(impact[1]/1000+.92)+' m','#8d421b')}}
   label(width/2,height-22,'20.12 m  ·  Wicket to wicket');
-  if($('aeroBtn').classList.contains('on')&&noMagnusPts.length&&width>660){
-   out+='<g transform="translate(16 52)"><rect width="268" height="24" rx="6" fill="#112d3ed9"/><line x1="10" y1="12" x2="28" y2="12" stroke="#f33349" stroke-width="2.6"/><text x="33" y="16" fill="#fff" font-size="11">Real</text><line x1="68" y1="12" x2="88" y2="12" stroke="#c8a6ff" stroke-width="2.2" stroke-dasharray="5 3"/><text x="93" y="16" fill="#e5d7ff" font-size="11">No Magnus</text><line x1="164" y1="12" x2="184" y2="12" stroke="#ffffffcc" stroke-width="1.8" stroke-dasharray="2 4"/><text x="189" y="16" fill="#dce7ee" font-size="11">Vacuum</text></g>';
-  }
+  legendBar(52);
   if(width>650){
    out+='<rect x="'+(width*.775+1)+'" y="1" width="'+(width*.225-2)+'" height="'+(height*.265-2)+'" fill="none" stroke="white" stroke-width="2"/>';
    label(width*.8875,height*.265+13,strike&&clock>strike[0]-.055?'Wicket camera':exit&&clock>=exit[0]?'Ball camera':'Grip camera');
   }
   if(width>800)label(width*.44,28,num(speed(p)*3.6,1)+' km/h  ·  '+(strike&&clock>=strike[0]?'After contact':num(Math.max(0,19.146-ball[0]),2)+' m to wicket'));
+ }
+ if(view==='bounce'&&impact){
+  let pi=project([impact[1]/1000,0,.036]);
+  if(okPt(pi)){out+='<ellipse cx="'+pi[0]+'" cy="'+pi[1]+'" rx="18" ry="8" fill="none" stroke="#ffdb54" stroke-width="2.5"/><text x="'+pi[0]+'" y="'+(pi[1]-22)+'" text-anchor="middle" font-size="12" font-weight="700" fill="#fff" stroke="#102938" stroke-width="3" paint-order="stroke">Bounce · '+num(impact[1]/1000+.92)+' m</text>'}
  }
  $('overlay').innerHTML=out;
 }
@@ -675,42 +823,121 @@ function update(){
   $('lesson').textContent=phase;$('explain').textContent='Impact at '+num(strike[2]/10,1)+' cm. The hinged wicket tips, both bails lift off and the ball '+(rows[rows.indexOf(strike)+1][3]<0?'rebounds toward the machine.':'continues forward at reduced speed.');
   Array.from($('steps').children).forEach(el=>el.classList.remove('on'))
  }
- if(view==='wicket')$('phase').textContent=(clock<strike[0]?'Approach':phase)+' · '+num((clock-strike[0])*1000,0)+' ms';
- if(view==='pitch')$('phase').textContent=phase+(slow()?' · Slow motion':'');
+ if(view==='wicket'&&strike)$('phase').textContent=(clock<strike[0]?'Approach':phase)+' · '+num((clock-strike[0])*1000,0)+' ms';
+ if(view==='wicket'&&!strike)$('phase').textContent='Far wicket · '+(exit?'Miss':'No delivery');
+ if(view==='bowler')$('phase').textContent='Bowler POV · '+phase+(slow()?' · Slow motion':'');
+ if(view==='batter')$('phase').textContent='Batter POV · '+phase+(slow()?' · Slow motion':'');
+ if(view==='bounce')$('phase').textContent='Bounce cam · '+(impact?num(impact[1]/1000+.92)+' m':'No bounce');
+ if(view==='pitch'||view==='pitchSide')$('phase').textContent=phase+(slow()?' · Slow motion':'');
  if(view==='guide'&&strike&&clock>=strike[0])$('phase').textContent=phase;else if(view==='guide')$('phase').textContent=clock>=rows.at(-1)[0]?'Finished':lessons[i][1]+(slow()?' · Slow motion':'');
  dirty=false
 }
-function play(b){wait=0;last=null;playing=b;$('play').textContent=b?'Ⅱ Pause':'▶ Play';if(b&&view==='mechanism'&&exit&&clock>=exit[0]+.169)preset('guide');if(b&&clock>=rows.at(-1)[0])clock=view==='wicket'?strike[0]-.065:0;dirty=true}
+function play(b){wait=0;last=null;playing=b;$('play').textContent=b?'Ⅱ Pause':'▶ Play';if(b&&view==='mechanism'&&exit&&clock>=exit[0]+.169)preset('guide');if(b&&clock>=rows.at(-1)[0])clock=(view==='wicket'&&strike)?strike[0]-.065:0;dirty=true}
 $('play').onclick=()=>play(!playing);$('back').onclick=()=>{clock=0;preset('pitch');play(true)};
-$('seek').oninput=e=>{play(false);clock=+e.target.value;if(view==='mechanism'&&exit&&clock>exit[0]+.16)preset('orbit');if(rows.at(-1)[0]-clock<.001)clock=rows.at(-1)[0]};
+$('seek').oninput=e=>{play(false);clock=+e.target.value;if(view==='mechanism'&&exit&&clock>exit[0]+.16)preset('hero');if(rows.at(-1)[0]-clock<.001)clock=rows.at(-1)[0]};
 for(let k=0;k<4;k++)$('s'+k).oninput=()=>{change();play(true)};
 $('pin').onclick=()=>{saved=saved?null:{rows,x:impact?impact[1]/1000:null,label:manual?$('m0').value+' km/h, '+$('m1').value+'°, '+$('m2').value+' rpm':radius+' mm, '+$('v1').textContent+', '+omega+' rad/s, '+$('v3').textContent};$('pin').textContent=saved?'Clear comparison':'＋ Compare with this run';change();play(true)};
 function preset(v){
- if(v==='mechanism'&&exit&&clock>exit[0]+.16)clock=0;view=v;[yaw,tilt]=({wicket:[-.78,.31],guide:[-.13,.12],drive:[-2.35,.26],mechanism:[-.48,.28],orbit:[-.48,.28],side:[0,.035],grip:[.58,.20],pitch:[-.16,.53]})[v];pan=zero;zoom=1;dirty=true;
- document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===v))
+ if(!CAM_PRESETS[v])v='pitch';
+ if(v==='mechanism'&&exit&&clock>exit[0]+.16)clock=0;
+ if(v==='bounce'&&impact&&clock<impact[0]-.08)clock=Math.max(0,impact[0]-.02);
+ const p=CAM_PRESETS[v];
+ view=v;yaw=p.yaw;tilt=p.tilt;focusTarget=(p.target==='bowler'||p.target==='batter')?'pitch':p.target;
+ usePersp=p.persp;pan=zero;zoom=1;
+ if(v==='mechanism'){mechYaw=.20;mechTilt=.10;mechZoom=1}
+ dirty=true;
+ document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===v));
+ syncCamUI();
+}
+function stepPreset(dir){
+ const i=CYCLE_VIEWS.indexOf(view);
+ const next=CYCLE_VIEWS[((i<0?0:i)+dir+CYCLE_VIEWS.length)%CYCLE_VIEWS.length];
+ preset(next);
 }
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>preset(b.dataset.view));
+$('prevView').onclick=()=>stepPreset(-1);
+$('nextView').onclick=()=>stepPreset(1);
+$('projBtn').onclick=()=>{usePersp=!usePersp;dirty=true;syncCamUI()};
+$('focusTarget').onchange=e=>{focusTarget=e.target.value;if(view==='bowler'||view==='batter')view='hero';pan=zero;zoom=1;dirty=true;syncCamUI()};
 $('reset').onclick=()=>{opts.forEach((a,k)=>$('s'+k).value=a[2]);saved=null;$('metric').value='0';$('rate').value='.25';manualDz=.90;document.querySelectorAll('#mountSeg button').forEach(b=>b.classList.toggle('on',+b.dataset.dz===.9));for(let id of ['path','aeroBtn'])$(id).classList.add('on');$('vec').classList.remove('on');$('pin').textContent='＋ Compare with this run';$('mode').value='100';sliders.forEach((s,i)=>$('m'+i).value=$('n'+i).value=s[5]);preset('pitch');change();play(false)};
 for(let id of ['vec','path','aeroBtn'])$(id).onclick=()=>{$(id).classList.toggle('on');dirty=true};
 $('info').onclick=()=>{$('notes').showModal();play(false)};
 $('csv').onclick=()=>{let blob=new Blob([[...columns,...extra.map(a=>a[0]+' ('+a[1]+')')].join(',')+'\n'+rows.map(p=>[...p,...extra.map(a=>a[2](p))].join(',')).join('\n')],{type:'text/csv'});let e=document.createElement('a');e.href=URL.createObjectURL(blob);e.download='V9_'+[radius,wrist,omega,delay].join('_')+'.csv';e.click();setTimeout(()=>URL.revokeObjectURL(e.href),1000)};
-canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);
-canvas.onpointermove=e=>{if(!canvas.hasPointerCapture(e.pointerId))return;
- if(e.shiftKey)pan=add(pan,mul(sub(mul(U,e.movementY),mul(R,e.movementX)),span/height));
- else{yaw+=e.movementX*.008;tilt=Math.min(1.48,Math.max(.03,tilt+e.movementY*.008))}dirty=true};
-canvas.onwheel=e=>{e.preventDefault();zoom=Math.min(6,Math.max(.5,zoom*Math.exp(-.001*e.deltaY)));dirty=true};
+// Pointer controls: left-drag orbit (independent right-pane wrist orbit in Split view!), right-drag/Shift-drag pan, pinch zoom, dblclick re-center
+const pointers=new Map();let dragRightPane=false,lastPinch=null,dragButton=0;
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+canvas.ondblclick=()=>{pan=zero;zoom=1;if(view==='mechanism'){mechYaw=.20;mechTilt=.10;mechZoom=1}dirty=true};
+canvas.onpointerdown=e=>{
+ e.preventDefault();
+ canvas.setPointerCapture(e.pointerId);
+ pointers.set(e.pointerId,[e.clientX,e.clientY]);
+ const box=canvas.getBoundingClientRect();
+ dragRightPane=view==='mechanism'&&((e.clientX-box.left)/box.width>activeSplit);
+ dragButton=e.button;
+ if(pointers.size===2){
+  const pts=[...pointers.values()];lastPinch=Math.hypot(pts[0][0]-pts[1][0],pts[0][1]-pts[1][1]);
+ }
+};
+canvas.onpointermove=e=>{
+ if(!pointers.has(e.pointerId))return;
+ pointers.set(e.pointerId,[e.clientX,e.clientY]);
+ if(pointers.size===2){
+  const pts=[...pointers.values()],d=Math.hypot(pts[0][0]-pts[1][0],pts[0][1]-pts[1][1]);
+  if(lastPinch>0){
+   const f=d/lastPinch;
+   if(dragRightPane)mechZoom=Math.min(5,Math.max(.4,mechZoom*f));
+   else zoom=Math.min(10,Math.max(.35,zoom*f));
+   dirty=true;
+  }
+  lastPinch=d;return;
+ }
+ if(dragRightPane){
+  mechYaw+=e.movementX*.010;mechTilt=Math.min(1.45,Math.max(-1.2,mechTilt+e.movementY*.010));
+ }else if(e.shiftKey||dragButton===2){
+  pan=add(pan,mul(sub(mul(U,e.movementY),mul(R,e.movementX)),span/height));
+ }else{
+  yaw+=e.movementX*.008;
+  tilt=Math.min(1.545,Math.max(-.24,tilt+e.movementY*.008));
+ }
+ dirty=true;
+};
+const endPtr=e=>{pointers.delete(e.pointerId);if(pointers.size<2)lastPinch=null};
+canvas.onpointerup=endPtr;canvas.onpointercancel=endPtr;
+canvas.onwheel=e=>{
+ e.preventDefault();
+ const box=canvas.getBoundingClientRect();
+ const inRight=view==='mechanism'&&((e.clientX-box.left)/box.width>activeSplit);
+ const f=Math.exp(-.0012*e.deltaY);
+ if(inRight)mechZoom=Math.min(5,Math.max(.4,mechZoom*f));
+ else zoom=Math.min(10,Math.max(.35,zoom*f));
+ dirty=true;
+};
 window.onresize=()=>dirty=true;
-window.onkeydown=e=>{if(e.code==='Space'&&!$('notes').open&&e.target.tagName!=='BUTTON'){e.preventDefault();play(!playing)}};
+window.onkeydown=e=>{
+ if($('notes').open||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
+ if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();play(!playing);return}
+ const step=e.shiftKey?.02:.08;
+ if(e.key==='['){e.preventDefault();stepPreset(-1)}
+ else if(e.key===']'){e.preventDefault();stepPreset(1)}
+ else if(e.key==='p'||e.key==='P'){usePersp=!usePersp;dirty=true;syncCamUI()}
+ else if(e.key==='r'||e.key==='R'){preset(view)}
+ else if(e.key==='ArrowLeft'||e.key==='a'||e.key==='A'){e.preventDefault();yaw-=step;dirty=true}
+ else if(e.key==='ArrowRight'||e.key==='d'||e.key==='D'){e.preventDefault();yaw+=step;dirty=true}
+ else if(e.key==='ArrowUp'||e.key==='w'||e.key==='W'){e.preventDefault();tilt=Math.min(1.545,tilt+step);dirty=true}
+ else if(e.key==='ArrowDown'||e.key==='s'||e.key==='S'){e.preventDefault();tilt=Math.max(-.24,tilt-step);dirty=true}
+ else if(e.key==='+'||e.key==='='){zoom=Math.min(10,zoom*1.16);dirty=true}
+ else if(e.key==='-'||e.key==='_'){zoom=Math.max(.35,zoom/1.16);dirty=true}
+};
 let last=null,wait=0;
 let lessons=[];
 $('more').onclick=()=>{$('more').textContent=document.body.classList.toggle('expert')?'Hide settings & graphs':'Show settings & graphs';dirty=true};
-function slow(){return (strike&&clock>strike[0]-.06&&clock<strike[0]+.19)||(manual||['mechanism','guide','pitch'].includes(view))&&exit&&clock>exit[0]-(manual?driveTime:.125)&&clock<exit[0]+(manual?.105:.06)}
+function slow(){return (strike&&clock>strike[0]-.06&&clock<strike[0]+.19)||(manual||['mechanism','guide','pitch','bowler','batter','bounce'].includes(view))&&exit&&clock>exit[0]-(manual?driveTime:.125)&&clock<exit[0]+(manual?.105:.06)}
 function frame(now){
  if(playing){
   clock+=(slow()?.2:1)*Math.min(.08,Math.max(0,(now-(last??now))/1000))*Number($('rate').value);
   if(manual&&view==='mechanism'&&clock>exit[0]+.035)preset('pitch');let end=view==='mechanism'&&exit?exit[0]+.17:rows.at(-1)[0];
   if(clock>=end){clock=end;play(false)}dirty=true}
  last=now;if(dirty)update();requestAnimationFrame(frame)}
-$('closeup').onclick=()=>{preset('wicket');clock=strike[0]-.068;play(true)};
+$('closeup').onclick=()=>{preset('wicket');if(strike)clock=strike[0]-.068;play(true)};
 $('mode').onchange=()=>{preset('pitch');change();play(true)};
 change();preset('mechanism');play(true);requestAnimationFrame(frame);
