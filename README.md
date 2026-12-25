@@ -88,6 +88,38 @@ Link masses used in `lab.js` (integrated from CAD mesh volumes and `V7_mass.json
 
 ---
 
+## CAD Model & Engineering Review (V7 → V8)
+
+The live WebGL simulator (`index.html`) and precomputed NumPy dataset (`runs.json`) are backed directly by the exported **V7** Fusion 360 assembly (`cad/V7.f3d`, `cad/V7.step`, 96 solids). An automated geometric, mass, and stress audit of V7 identified several mechanical design issues that have been resolved in the updated parametric Fusion generator **[`cad/V8.py`](cad/V8.py)** (verified with [`cad/verify_v8.py`](cad/verify_v8.py)).
+
+### Key Findings from the V7 CAD Audit
+
+1. **Solid interferences found in V7:**
+   - `FIX_Mount_spacer` overlapped `FIX_Rail_L` by `11.8 mm × 18 mm` (`Z = 1089–1143 mm`, `Y = 87–105 mm`).
+   - `WRIST_Trigger_mount` overlapped `WRIST_Wrist_cover` (`2 mm × 7 mm`), `GATE_Torque_tube` overlapped `WRIST_Gate_cover` (`1 mm`), `DRIVER_Input_axle` (`Ø10 mm`) interfered with the `Ø6 mm` bore in `DRIVER_Lever`, and `FINGER_Return_spring` penetrated `WRIST_Spring_stop`.
+   - `FIX_Crossmember` overlapped `ARM_Beam`'s Y-plane by `4 mm` (clear within `±115°` joint limits by `52.9 mm`, but would collide on a full rotation).
+2. **Redundant shoulder drive:** V7 included both a rear coaxial `FIX_Rotary_drive` (`13.23 kg`) and a front `FIX_Motor_case` (`3.01 kg`) driving the `18T → 36T` (`2:1`) spur gears, plus an unactuated wrist trigger axle and an uncoupled gear/4-bar assembly in Fusion.
+3. **Material & mass defaults:** 85 of 96 parts defaulted to `Aluminum 6061` — including steel hardware (bolts, keys, axles, spindles, pushrod, spring, and both gears) — while a `28 mm` solid steel base (`120.7 kg`) and `110 mm` aluminum trestle (`82.5 kg`) pushed total assembly mass to `271.5 kg`.
+4. **Structural sizing (`5 rad/s` demonstrator vs. `96 km/h` fast delivery):**
+   - At the original demonstrator speed (`5.035 rad/s`, `T_peak = 80.9 N·m`), V7 is well within limits (`18T` Lewis bending `23.1 MPa`, pinion spindle shear `9.4 MPa`, unbolted base restoring moment `882 N·m`).
+   - At `96 km/h` (`T_peak = 1,339 N·m`), V7's `18 mm` Aluminum 6061 `18T` pinion (`383 MPa` Lewis bending) and `Ø28 mm` aluminum pinion spindle (`155.3 MPa` shear) exceed aluminum yield, and the unbolted frame lifts (`1,339 > 1,043 N·m`) unless anchored to the floor.
+
+### What Changed in V8 (`cad/V8.py`)
+
+| Area | V7 (`cad/V7.f3d`) | V8 (`cad/V8.py`) |
+| --- | --- | --- |
+| **Static solid clashes** | 5 overlaps (rail/spacer, trigger mount/cover, axle/lever, torque tube/cover, spring/stop) | **0 unintended clashes** across all 97 parts (`verify_v8.py`) |
+| **Ground plane** | Pads extend below origin (`Z = -21 mm`) | Pad bottoms sit at **`Z = 0.00 mm`** (shoulder stays `H = 1320 mm`) |
+| **Shoulder drive path** | Dual conflicting motors (rear coaxial + front pinion) | Single front **`18T → 36T` (`2:1`)** drive + compact rear bearing/encoder housing |
+| **Motor bracket** | Single-sided cantilever (`1` spacer) | Rigid **dual-spacer bridge** (`L` & `R`) across both trestle legs (`83.5 mm` min arm clearance over `±115°`, `3.0 mm` Y clearance on crossmember) |
+| **Wrist actuation & links** | Unactuated trigger axle; uncoupled Fusion joints | Added `WRIST_Trigger_servo` + Fusion `MotionLinks` (`2:1` gears & parallel 4-bar) |
+| **Materials** | 85/96 parts defaulted to Al 6061 | **Steel** gears (`22 mm` face), shafts, spindles, bolts, pushrod, spring; **Bronze** bushings; **Rubber** pads; **Nylon 6** grip; **Al 6061** frame |
+| **Total mass / Arm inertia** | `271.48 kg` / `0.4349 kg·m²` | **`185.97 kg`** (`-31.5%`) / **`0.4256 kg·m²`** (`FIX` CG centered at `Y = 120.3 mm`) |
+
+> **Note:** Because `V8.py` preserves the exact shoulder pivot (`Z = 1320 mm`) and ball-pocket geometry while upgrading structural parts, the web simulator remains aligned with the V7 exported mesh (`fusion.json`) until you regenerate `V8` meshes from Fusion 360.
+
+---
+
 ## Limitations & Simplifications
 
 - **Planar (2D) dynamics:** Lateral ball movement (swing, seam deviation, yaw) and out-of-plane forces are omitted.
@@ -115,7 +147,9 @@ Link masses used in `lab.js` (integrated from CAD mesh volumes and `V7_mass.json
 | `fusion.json` | Triangulated 96-part Fusion 360 mesh data |
 | `runs.json` | Precomputed 240 sweep cases + 3 fast presets (base64 Float32 arrays) |
 | `V7_mass.json`, `V4B_750_mass.json`, `V4B_800_mass.json` | CAD mass/volume records for the arm variants |
-| `cad/V7.f3d`, `cad/V7.step` | Native Fusion 360 archive and STEP CAD exports |
+| `cad/V7.f3d`, `cad/V7.step` | Native Fusion 360 archive and STEP CAD exports (matches web simulator) |
+| `cad/V8.py`, `cad/V8.manifest` | Updated parametric Fusion 360 script bundle with all V8 CAD fixes & motion links |
+| `cad/verify_v8.py` | Pure-Python geometric, mass, CG, clearance, stress, and clash verifier for `V8.py` |
 
 ---
 
@@ -140,4 +174,12 @@ python3 run11.py --build
 
 # Verify Manual coupled-arm mode (36 cases)
 node check11.cjs
+
+# Verify V8 CAD geometry, clearances, and zero clashes (no Fusion required)
+python3 cad/verify_v8.py
 ```
+
+### Option 4: Generate the updated V8 model in Autodesk Fusion
+1. In Fusion, open **Utilities → Add-Ins → Scripts and Add-Ins** (`Shift+S`).
+2. Click **+** next to *My Scripts*, select the `cad/` folder containing `V8.py` and `V8.manifest` (or copy them into a dedicated `V8/` folder).
+3. Run **V8** — it builds the 97-part Hybrid Design with materials, joint limits, motion links, renders (`V8View.png`, `V8Gear.png`, `V8Hand.png`), and exports `V8.f3d` and `V8.step`.

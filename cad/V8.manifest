@@ -1,0 +1,9 @@
+{
+  "autodeskProduct": "Fusion360",
+  "type": "script",
+  "author": "Anuraj Satav | Physics project",
+  "description": {"": "Build the V8 cricket bowling releasing arm in an empty Hybrid Design (clash fixes, single gear drive, realistic materials, trigger servo, motion links)."},
+  "supportedOS": "windows|mac",
+  "version": "8.0.0",
+  "editEnabled": true
+}
