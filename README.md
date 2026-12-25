@@ -114,7 +114,21 @@ The live WebGL simulator (`index.html`) and precomputed NumPy dataset (`runs.jso
 | **Motor bracket** | Single-sided cantilever (`1` spacer) | Rigid **dual-spacer bridge** (`L` & `R`) across both trestle legs (`83.5 mm` min arm clearance over `±115°`, `3.0 mm` Y clearance on crossmember) |
 | **Wrist actuation & links** | Unactuated trigger axle; uncoupled Fusion joints | Added `WRIST_Trigger_servo` + Fusion `MotionLinks` (`2:1` gears & parallel 4-bar) |
 | **Materials** | 85/96 parts defaulted to Al 6061 | **Steel** gears (`22 mm` face), shafts, spindles, bolts, pushrod, spring; **Bronze** bushings; **Rubber** pads; **Nylon 6** grip; **Al 6061** frame |
-| **Total mass / Arm inertia** | `271.48 kg` / `0.4349 kg·m²` | **`185.97 kg`** (`-31.5%`) / **`0.4256 kg·m²`** (`FIX` CG centered at `Y = 120.3 mm`) |
+| **Total mass / Arm inertia** | `271.48 kg` / `0.4349 kg·m²` | **`186.09 kg`** (`-31.5%`, Fusion kernel) / **`0.4256 kg·m²`** (`FIX` CG centered at `Y = 120.3 mm`) |
+
+### Native Autodesk Fusion Verification (`cad/V8.f3d` & `cad/V8.step`)
+
+Built directly inside Autodesk Fusion (`Hybrid Design`, 97 solids, 0 timeline warnings/errors):
+- **Native B-Rep interference audit (`design.analyzeInterference`):** **`0` interferences** across all 97 solids at rest (`0°`), backswing (`-65°`), extreme limit (`-115°`), and release (`+45°` arm, `+10°` wrist flick, `+95°` open thumb).
+- **Live Fusion `MotionLinks` verified:**
+  - `Gear stage 2:1`: driving `Motor input` `+40°` rotates `Shoulder drive` **`-20.0°`**.
+  - `Trigger 4-bar coupler`: driving `Trigger input` `+95°` opens `Thumb release` **`+95.0°`**.
+  - `Pushrod parallel stay`: keeps `ROD_Pushrod` parallel across the full `0–95°` sweep.
+- **Material breakdown (`186.088 kg` total):** `47` Steel parts, `38` Aluminum 6061 parts, `3` Bronze bushings/sleeve, `4` Nylon 6 parts, `4` Silicone Rubber pads, `1` calibrated `160 g` cricket ball.
+
+| Front Isometric | Rear Housing & Dual Bridge | 2:1 Steel Gear Stage | Wrist Grip & Trigger Servo |
+| :---: | :---: | :---: | :---: |
+| ![V8 Front](cad/renders/V8View.png) | ![V8 Rear](cad/renders/V8Rear.png) | ![V8 Gear Stage](cad/renders/V8Gear.png) | ![V8 Hand Close-up](cad/renders/V8Hand.png) |
 
 > **Note:** Because `V8.py` preserves the exact shoulder pivot (`Z = 1320 mm`) and ball-pocket geometry while upgrading structural parts, the web simulator remains aligned with the V7 exported mesh (`fusion.json`) until you regenerate `V8` meshes from Fusion 360.
 
@@ -148,7 +162,9 @@ The live WebGL simulator (`index.html`) and precomputed NumPy dataset (`runs.jso
 | `runs.json` | Precomputed 240 sweep cases + 3 fast presets (base64 Float32 arrays) |
 | `V7_mass.json`, `V4B_750_mass.json`, `V4B_800_mass.json` | CAD mass/volume records for the arm variants |
 | `cad/V7.f3d`, `cad/V7.step` | Native Fusion 360 archive and STEP CAD exports (matches web simulator) |
-| `cad/V8.py`, `cad/V8.manifest` | Updated parametric Fusion 360 script bundle with all V8 CAD fixes & motion links |
+| `cad/V8.f3d`, `cad/V8.step`, `cad/V8_mass.json` | Verified V8 native Fusion archive, STEP export, and CAD mass table (97 solids) |
+| `cad/V8.py`, `cad/V8.manifest` | Parametric Fusion 360 script bundle generating V8 with all fixes & motion links |
+| `cad/renders/` | Direct Autodesk Fusion renders (`V8View.png`, `V8Rear.png`, `V8Gear.png`, `V8Hand.png`) |
 | `cad/verify_v8.py` | Pure-Python geometric, mass, CG, clearance, stress, and clash verifier for `V8.py` |
 
 ---

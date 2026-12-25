@@ -130,8 +130,8 @@ def material_for(name):
         'FINGER_Axle', 'FINGER_Return_spring',
         'DRIVER_Input_axle', 'ROD_Pushrod',
     }
-    steel_tokens = ('Bolt', 'Fastener', 'Pivot', 'Clevis', 'Nut')
-    if tag in steel_exact or any(tok in tag for tok in steel_tokens):
+    steel_tokens = ('bolt', 'fastener', 'pivot', 'clevis', 'nut')
+    if tag in steel_exact or any(tok in tag.lower() for tok in steel_tokens):
         return 'Steel'
     return 'Aluminum 6061'
 
@@ -604,7 +604,9 @@ def run(context):
         # Couple 18T pinion -> 36T arm gear (-2:1) and parallel 4-bar trigger -> gate (1:1)
         def link_motion(j1, a1, j2, a2, reverse, lname):
             try:
-                ml_in = root.motionLinks.createInput(j1, val(a1), j2, val(a2))
+                ml_in = root.motionLinks.createInput(j1, j2)
+                ml_in.valueOne = val(a1)
+                ml_in.valueTwo = val(a2)
                 ml_in.isReversed = reverse
                 ml = root.motionLinks.add(ml_in)
                 ml.name = lname
@@ -661,6 +663,18 @@ def run(context):
         snap('Hand', 0, 0, W / 10.0 + 8, 38, 32, 0.65)
         snap('Gear', -7, -15, 132, 52, 40, 0.48)
         snap('View', 0, 11, 105, 160, 260)
+        # Rear 3/4 view showing compact bearing/encoder housing & dual trestle spacers
+        cam = vp.camera
+        cam.isSmoothTransition = False
+        cam.cameraType = C.CameraTypes.OrthographicCameraType
+        cam.target = C.Point3D.create(0, 11, 105)
+        cam.eye = C.Point3D.create(-75, 115, 130)
+        cam.upVector = C.Vector3D.create(0, 0, 1)
+        cam.isFitView = False
+        cam.setExtents(160, 260)
+        vp.camera = cam
+        vp.refresh()
+        note('Rear', vp.saveAsImageFile(str(out / (title + 'Rear.png')), 1600, 2600))
 
         ex = des.exportManager
         for ext, method in [('f3d', ex.createFusionArchiveExportOptions), ('step', ex.createSTEPExportOptions)]:
