@@ -129,10 +129,10 @@ def motions(t, o, w, d):
     return [arm, hand, thumb]
 
 
-def kinematics(t, r, w, o, d):
+def kinematics(t, r, w, o, d, dz=0.0):
     joints = motions(t, o, w, d)
     links = np.cumsum(joints, axis=0)
-    pt = np.zeros((len(t), 2)) + PIVOT / 1000.0
+    pt = np.zeros((len(t), 2)) + (PIVOT + np.array([0.0, dz])) / 1000.0
     v = np.zeros_like(pt)
     a = np.zeros_like(pt)
     origins, terms, vel = [], [], []
@@ -158,9 +158,10 @@ def kinematics(t, r, w, o, d):
     return joints, links, origins, tor, vel
 
 
-def solve(r=410, w=99, o=9.0, d=0, dt=0.00025, aero=False):
+def solve(r=410, w=99, o=9.0, d=0, dt=0.00025, aero=False, dz=0.0, wicket_x=19146.0):
     t = np.arange(0.0, 2.8, dt)
-    joints, links, origins, tor, vel = kinematics(t, r, w, o, d)
+    piv = PIVOT + np.array([0.0, dz])
+    joints, links, origins, tor, vel = kinematics(t, r, w, o, d, dz=dz)
     W, H = origins[1] * 1000.0, origins[2] * 1000.0
     mats = []
     for q in links:
@@ -223,7 +224,7 @@ def solve(r=410, w=99, o=9.0, d=0, dt=0.00025, aero=False):
             x = x + h * v + 0.5 * h * h * G
             v = v + h * G
             theta += spin * h
-        if not impacts and (np.linalg.norm(x - W[i]) < 240.0 or np.linalg.norm(x - PIVOT) < r + 40.0):
+        if not impacts and (np.linalg.norm(x - W[i]) < 240.0 or np.linalg.norm(x - piv) < r + 40.0):
             for _ in range(60):
                 local = np.array([
                     (x - W[i]) @ B[i],
@@ -261,10 +262,10 @@ def solve(r=410, w=99, o=9.0, d=0, dt=0.00025, aero=False):
             else:
                 raise ValueError(('contact', r, w, o, d, now))
         ball[i] = [*x, *v, spin, theta]
-        if aero and impacts and x[0] >= 18616.0:
-            # Interpolate exact arrival at front of wicket (X = 18616 mm)
+        if aero and impacts and x[0] >= wicket_x:
+            # Interpolate exact arrival at front of wicket (X = wicket_x mm)
             prev = ball[i - 1]
-            frac = (18616.0 - prev[0]) / max(1e-9, x[0] - prev[0])
+            frac = (wicket_x - prev[0]) / max(1e-9, x[0] - prev[0])
             ball[i] = prev + frac * (ball[i] - prev)
             t[i] = t[i - 1] + frac * (t[i] - t[i - 1])
             break

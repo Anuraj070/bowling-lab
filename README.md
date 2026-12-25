@@ -15,23 +15,26 @@ Interactive 3D **bowling releasing arm** physics simulation and verified CAD eng
 This project models a buildable mechanical cricket bowling arm from backswing through release, flight, pitch bounce, and wicket impact:
 
 1. **Mechanical model (V9 Fusion CAD-backed):** A **179-part** Autodesk Fusion benchtop prototype (`410 mm` nominal ball radius, with `380 mm` and `440 mm` CNC I-beam + wrist-belt variants), `4040` T-slot aluminum frame, finned **NEMA 34** motor driving a straddle-mounted `20T → 60T` (`3:1`) HTD-5M belt stage on dual 6204 pillow blocks, shoulder-mounted `16T → 32T` (`2:1`) wrist-flick belt drive, MG996R trigger servo + billet parallel 4-bar pushrod, and contoured TPU-lined gripper. All link masses, centers of mass, and planar inertias (`v9_inertias.json`) are exported directly from Autodesk Fusion B-Rep physical properties (`3.153 kg` moving assembly, `0.164 kg·m²` shoulder inertia, `23.663 kg` total rig mass, **`0` native B-Rep interferences**).
-2. **Forward rigid-ball contact solver (`physics.py` / `pitchphysics.py`):** Precomputes **240** planar benchtop trials at `0.25 ms` timesteps against V9's exact TPU grip-pad polygons (`R = 37.5 mm`) with Coulomb friction, spin generation, and pitch bounce — plus **3** high-speed aerodynamic presets (`58`, `62`, `66 rad/s`) that add quadratic drag and Magnus lift for full-pitch wicket hits.
-3. **Interactive WebGL 2 browser lab (`lab.js` / `index.html`):** Renders all **179** V9 CAD solids on a `20.12 m` cricket pitch with camera presets, wrist-cutaway split view, velocity/force vectors, live joint tables, selectable metric graphs, run comparison, wicket-hit replay, CSV export, and a real-time **Manual · coupled arm** inverse-dynamics mode across all 8 moving links.
+2. **Forward rigid-ball contact solver (`physics.py` / `pitchphysics.py`):** Precomputes **240** planar benchtop trials at `0.25 ms` timesteps against V9's exact TPU grip-pad polygons (`R = 37.5 mm`, shoulder `Z = 0.55 m`) with Coulomb friction, spin generation, and pitch bounce — plus **3** high-speed aerodynamic presets (`58`, `62`, `66 rad/s`) mounted on a `0.90 m` steel Pitch Stand (`Z_shoulder = 1.45 m`, `1.86 m` release height) with quadratic drag and Magnus lift for realistic `~50 cm` middle-stump strikes.
+3. **Interactive WebGL 2 browser lab (`lab.js` / `index.html`):** Renders all **179** V9 CAD solids with material-aware dual-light PBR-inspired shading, sky-to-horizon gradients, pulley rotation markers, legal bowler's-crease alignment, a live **Pitch Stand (`1.45 m`) / Benchtop (`0.55 m`)** mount toggle, **Air compare** trajectories (Real vs. No-Magnus vs. Vacuum), a **NEMA 34 torque feasibility gauge**, wrist-cutaway split view, live joint tables, metric plots, run pinning, wicket-hit replay, and CSV export.
 
 ---
 
 ## Features & Modes
 
 - **Delivery modes**
-  - **Manual · coupled arm:** Adjust release speed (`65–145 km/h`), elevation (`-6°` to `+12°`), spin (`-1500` to `+1500 rpm`), pitch restitution (`0.20–0.85`), and pitch friction (`0–0.65`). Solves coupled planar inverse dynamics across all 8 V9 moving links (including reflected `3:1` motor pinion and `2:1` wrist servo rotor inertias) in real time and integrates flight with drag, Magnus lift, bounce, and hinged-stump impact. Default launch (`100 km/h`, `1.5°`, `-590 rpm`) pitches on a good length (`15.66 m`, `4.46 m` short of the far stumps) and strikes middle stump at `28.0 cm`.
-  - **Fast presets:** `101.5 km/h` (`58 rad/s`, `5.25 m` short of wicket), `108.3 km/h` (`62 rad/s`, `5.96 m` short), and `115.1 km/h` (`66 rad/s`, `5.84 m` short) precomputed aerodynamic deliveries.
-  - **Benchtop prototype · adjustable:** Explore all **240** NumPy forward-contact benchtop runs across:
+  - **Manual · coupled arm:** Toggle live between **Pitch stand · `1.45 m`** (realistic `1.86 m` release height on an engineered cross-braced steel stand) and **Benchtop · `0.55 m`** (resting directly on V9's 4 rubber leveling feet) to compare how release height governs bounce height. Adjust release speed (`65–145 km/h`), elevation (`-8°` to `+10°`), spin (`-1500` to `+1500 rpm`), pitch restitution (`0.20–0.85`), and pitch friction (`0–0.65`). Solves coupled planar inverse dynamics across all 8 V9 moving links in real time. Default launch (`100 km/h`, `-2.6°`, `-590 rpm` on Pitch Stand) bounces on a textbook good length (`14.65 m`, `5.47 m` short of far stumps) and strikes middle stump at **`48.8 cm`**.
+  - **Fast presets (`1.45 m` Pitch Stand):** `100.8 km/h` (`58 rad/s`, `5.67 m` short, `49.6 cm` hit), `107.5 km/h` (`62 rad/s`, `5.84 m` short, `50.2 cm` hit), and `114.2 km/h` (`66 rad/s`, `5.94 m` short, `50.5 cm` hit).
+  - **Benchtop prototype · adjustable (`0.55 m` Benchtop):** Explore all **240** NumPy forward-contact benchtop runs across:
     - Arm radius: `380`, `410`, `440 mm` (live-swaps matching CNC I-beam and GT3 wrist belt meshes)
     - Wrist motion: `-10°`, `0°`, `+10°` fixed, or flick `-10° → +10°`
     - Peak angular speed: `7`, `9`, `11`, `13 rad/s`
     - Thumb timing: `-60`, `0`, `+60`, `+120 ms`, or hold closed
-- **Views & cameras:** `Full pitch`, `Follow delivery`, `Split view` (full rig + wrist close-up with front fork plate hidden), `Orbit`, `Drive` (NEMA 34 + `3:1` belt + dual 6204 pillow blocks + encoder), `Side`, `Grip`, and `Wicket replay` (drag to rotate, Shift-drag to pan, scroll to zoom).
-- **Analysis tools:** Velocity (`v`) and net force (`F`) vector overlays, trajectory traces, step-by-step guided phases, pin-and-compare run overlay, selectable metric plots (shoulder/wrist/thumb/motor torques, powers, NEMA 34 rpm, ball energy, orbital angular momentum, spin, velocities, forces), live joint kinematics/torque table, and one-click CSV export.
+- **Physics storytelling & engineering instrumentation:**
+  - **Air compare overlay:** Plots the real trajectory alongside a purple dashed **No-Magnus (drag only)** curve and white dotted **Vacuum (no air)** parabola, plus live readouts of aerodynamic drag speed loss (`km/h`), Magnus carry shift (`m`), and vertical stump deflection (`cm`).
+  - **NEMA 34 feasibility gauge:** Compares required peak ideal motor torque (`T_sh / 3`) against a real NEMA 34 continuous/peak envelope (`12 N·m` rated / `20 N·m` short pulse) — green (`7.5 / 12 N·m`) in benchtop lab tests vs. red overload (`183 vs. 12 N·m`) at match pace, highlighting where flywheel or spring assist is needed.
+- **Views & cameras:** `Full pitch`, `Follow delivery`, `Split view` (full rig + wrist close-up with front fork plate hidden), `Orbit`, `Drive` (NEMA 34 + `3:1` belt + pulley rotation index marks + dual 6204 pillow blocks + encoder), `Side`, `Grip`, and `Wicket replay` (drag to rotate, Shift-drag to pan, scroll to zoom).
+- **Analysis tools:** Velocity (`v`) and net force (`F`) vector overlays, trajectory traces, step-by-step guided phases, pin-and-compare run overlay, selectable metric plots, live joint kinematics/torque table, and one-click CSV export.
 
 ---
 
@@ -44,12 +47,12 @@ This project models a buildable mechanical cricket bowling arm from backswing th
 | Ball mass ($m$) | `0.16 kg` | Regulation cricket ball (`160 g`) |
 | Ball radius ($R$) | `0.036 m` | `36 mm` |
 | Inertia factor ($I / mR^2$) | `0.4` | Equivalent uniform sphere |
-| Shoulder pivot | `(0, 0.55) m` | Ground at `z = 0` (4040 rubber feet) |
+| Legal crease geometry | `-0.92 m` / `+0.30 m` / `+19.20 m` | Near stumps / popping crease / far stumps (`20.12 m` pitch); entire V9 frame & stand sit behind `+0.30 m` |
+| Shoulder pivot height | `0.55 m` (Benchtop) / `1.45 m` (Pitch Stand) | `0.90 m` steel stand toggleable live in Manual mode |
 | Wrist pivot offset | `r - 0.09 m` | `0.32 m` for nominal `r = 0.41 m` |
 | Wrist-to-ball center | `0.090 m` | Contoured TPU palm/finger/thumb pocket (`R = 37.5 mm`) |
 | Shoulder drive ratio | `3:1` | `20T → 60T` HTD-5M timing belt (same-sense rotation) |
 | Wrist drive ratio | `2:1` | `16T → 32T` GT3 timing belt (shoulder-mounted servo) |
-| Pitch length | `20.12 m` | Near stumps at `-1.45 m`, far stumps at `18.67 m` |
 | Grip friction ($\mu_{\text{grip}}$) | `0.32` | Charcoal TPU grip pads on stitched leather ball |
 | Pitch friction ($\mu_{\text{turf}}$) | `0.32` | Default in Manual mode; fixed in sweep |
 | Pitch restitution ($e$) | `0.56` | Default in Manual mode; fixed in sweep |
@@ -71,24 +74,23 @@ Exact Fusion B-Rep link masses for the nominal `410 mm` build (`v9_inertias.json
 
 ### Sample V9 Simulation Outputs
 
-| Mode / Case | Release Speed | Launch / Spin | Release Time | Peak \|Shoulder Torque\| | Ideal Motor Torque (3:1) | Outcome |
+| Mode / Case | Mount Height | Release Speed | Launch / Spin | Peak \|Shoulder Torque\| | Ideal Motor Torque (3:1) | Outcome |
 | --- | --- | --- | --- | --- | --- | --- |
-| **Benchtop** (`410 mm`, `9 rad/s`, flick) | `15.7 km/h` (`4.36 m/s`) | `-19.1°` / `-73 rpm` | `0.655 s` | **`22.6 N·m`** | **`7.5 N·m`** | Benchtop lab test · Bounce at `2.91 m` |
-| **Benchtop** (`410 mm`, `13 rad/s`, flick) | `22.3 km/h` (`6.19 m/s`) | `-16.8°` / `-133 rpm` | `0.583 s` | **`40.6 N·m`** | **`13.5 N·m`** | Benchtop lab test · Bounce at `3.32 m` |
-| **Fast preset** (`58 rad/s`, `d=-21 ms`) | `101.5 km/h` (`28.2 m/s`) | `+0.6°` / `-729 rpm` | `0.452 s` | `551.6 N·m` | `183.9 N·m` | Wicket hit · `5.25 m` short · `27.9 cm` high |
-| **Manual default** (`100 km/h`, `1.5°`) | `100.0 km/h` (`27.8 m/s`) | `+1.5°` / `-590 rpm` | `0.455 s` | `583.1 N·m` | `194.4 N·m` | Wicket hit · Bounce at `15.66 m` · `28.0 cm` high |
-| **Manual** (`100 km/h`, `-6.0°`) | `100.0 km/h` (`27.8 m/s`) | `-6.0°` / `-590 rpm` | `0.459 s` | `555.1 N·m` | `185.0 N·m` | Wicket hit · Bounce at `7.87 m` · `6.5 cm` high |
-| **Manual** (`130 km/h`, `-6.0°`) | `130.0 km/h` (`36.1 m/s`) | `-6.0°` / `-590 rpm` | `0.450 s` | `934.7 N·m` | `311.6 N·m` | Wicket hit · Bounce at `8.57 m` · `36.0 cm` high |
-| **Manual** (`130 km/h`, `1.5°`) | `130.0 km/h` (`36.1 m/s`) | `+1.5°` / `-590 rpm` | `0.447 s` | `984.0 N·m` | `328.0 N·m` | Wicket hit · Full yorker · `12.5 cm` high |
+| **Benchtop** (`410 mm`, `9 rad/s`, flick) | `0.55 m` | `15.7 km/h` (`4.36 m/s`) | `-19.1°` / `-73 rpm` | **`22.6 N·m`** | **`7.5 N·m`** *(feasible)* | Lab test · Bounce at `2.38 m` |
+| **Benchtop** (`410 mm`, `13 rad/s`, flick) | `0.55 m` | `22.3 km/h` (`6.19 m/s`) | `-16.8°` / `-133 rpm` | **`40.6 N·m`** | **`13.5 N·m`** *(pulse)* | Lab test · Bounce at `2.79 m` |
+| **Fast preset** (`58 rad/s`, `d=-15 ms`) | `1.45 m` stand | `100.8 km/h` (`28.0 m/s`) | `-2.7°` / `-729 rpm` | `551.6 N·m` | `183.9 N·m` | Wicket hit · `5.67 m` short · **`49.6 cm`** high |
+| **Manual default** (`100 km/h`, `-2.6°`) | `1.45 m` stand | `100.0 km/h` (`27.8 m/s`) | `-2.6°` / `-590 rpm` | `549.9 N·m` | `183.3 N·m` | Wicket hit · Bounce `14.65 m` · **`48.8 cm`** high |
+| **Manual** (`100 km/h`, `+1.5°`) | `0.55 m` bench | `100.0 km/h` (`27.8 m/s`) | `+1.5°` / `-590 rpm` | `583.1 N·m` | `194.4 N·m` | Wicket hit · Bounce `15.13 m` · **`28.3 cm`** high |
+| **Manual** (`130 km/h`, `-6.0°`) | `1.45 m` stand | `130.0 km/h` (`36.1 m/s`) | `-6.0°` / `-590 rpm` | `934.7 N·m` | `311.6 N·m` | Wicket hit · Bounce `13.09 m` · **`57.1 cm`** high |
 
-> **Engineering insight (V7 vs. V9):** Replacing the legacy `15.35 kg` solid V7 arm with V9's CNC-pocketed `2.19 kg` `410 mm` I-beam cuts peak shoulder torque by **~56–66%** at match pace (`583 N·m` at `100 km/h` vs. `1,339 N·m` at `96 km/h` in V7), and puts the benchtop physics-lab regime (`7–13 rad/s`) at just **`7.5–13.5 N·m`** at the NEMA 34 shaft — squarely within real benchtop actuator capability. Reaching full `100–130 km/h` pace over a short ~`0.035 s` ramp still demands ~`185–330 N·m` at the motor (requiring a flywheel, spring assist, or longer acceleration arc on a physical fast-bowling machine).
+> **Engineering insight (V7 vs. V9):** Replacing the legacy `15.35 kg` solid V7 arm with V9's CNC-pocketed `2.19 kg` `410 mm` I-beam cuts peak shoulder torque by **~56–66%** at match pace (`550 N·m` at `100 km/h` vs. `1,339 N·m` at `96 km/h` in V7), and puts the benchtop physics-lab regime (`7–13 rad/s`) at just **`7.5–13.5 N·m`** at the NEMA 34 shaft — squarely within real benchtop actuator capability. Reaching full `100–130 km/h` pace over a short ~`0.035 s` ramp still demands ~`183–312 N·m` at the motor, which the simulator flags directly via its NEMA 34 feasibility gauge.
 
 ---
 
 ## Verification
 
-- **Manual coupled-arm check (`node check11.cjs`):** All **36** combinations of speed (`65, 100, 130, 145 km/h`), elevation (`-6°, 1.5°, 8°`), and spin (`-1500, -590, 1500 rpm`) passed exact launch velocity/angle matching, finite monotonic timelines, and 8-link power-vs-energy derivative checks with a maximum relative residual of **`1.53 × 10⁻⁸`**.
-- **240-case benchtop sweep + 3 fast presets (`python3 verify.py`):** All **240** V9 forward-contact parameter-sweep entries (`r ∈ [380, 410, 440]`, `w ∈ [-10, 0, 10, 99]`, `o ∈ [7, 9, 11, 13]`, `d ∈ [-60, 0, 60, 120, 999]`) pass force balance, retention/flight, bounce restitution & spin transfer, ballistic energy conservation, and gravity balance checks, with a peak link work-energy residual of **`8.41 × 10⁻⁵ J`**, and all **3** aerodynamic fast presets (`'58'`, `'62'`, `'66'`) verify cleanly in `runs.json` (`243` entries total).
+- **Manual coupled-arm check (`node check11.cjs`):** All **96** combinations of mount height (`0.55 m` benchtop, `1.45 m` pitch stand), speed (`65, 100, 130, 145 km/h`), elevation (`-6°, -2.6°, 1.5°, 8°`), and spin (`-1500, -590, 1500 rpm`) passed exact launch velocity/angle matching, finite monotonic timelines, aerodynamic reference traces, and 8-link power-vs-energy derivative checks with a maximum relative residual of **`1.53 × 10⁻⁸`**.
+- **240-case benchtop sweep + 3 stand presets (`python3 verify.py`):** All **240** V9 forward-contact parameter-sweep entries (`r ∈ [380, 410, 440]`, `w ∈ [-10, 0, 10, 99]`, `o ∈ [7, 9, 11, 13]`, `d ∈ [-60, 0, 60, 120, 999]`) pass force balance, retention/flight, bounce restitution & spin transfer, ballistic energy conservation, and gravity balance checks, with a peak link work-energy residual of **`8.41 × 10⁻⁵ J`**, and all **3** aerodynamic fast presets (`'58'`, `'62'`, `'66'`) verify cleanly in `runs.json` (`243` entries total).
 
 ---
 
@@ -96,7 +98,7 @@ Exact Fusion B-Rep link masses for the nominal `410 mm` build (`v9_inertias.json
 
 ### V9 — Buildable Benchtop Physics-Lab Prototype (`cad/V9.f3d`, `cad/V9.step`)
 
-Built directly inside Autodesk Fusion (`Hybrid Design`, **179 components**, **`23.663 kg`**, `528 × 370 × 1008 mm` lab-bench footprint) using realistic off-the-shelf hardware — and now directly powering the live WebGL 2 simulator (`index.html`, `fusion.json`, `v9_inertias.json`, `runs.json`):
+Built directly inside Autodesk Fusion (`Hybrid Design`, **179 components**, **`23.663 kg`**, `528 × 370 × 1008 mm` lab-bench footprint) using realistic off-the-shelf hardware — and directly powering the live WebGL 2 simulator (`index.html`, `fusion.json`, `v9_inertias.json`, `runs.json`):
 
 - **4040 T-slot aluminum frame:** True 40×40 mm T-slot perimeter rails on 4 rubber leveling feet (`Z = 0.0 mm`), twin vertical mast towers braced by 6 machined gussets + M8 socket-head cap screws (with recessed Allen sockets and washers) and 2 rear tubular turnbuckle outrigger struts.
 - **Straddle-mounted `3:1` HTD-5M belt drive:** Low-CG finned **NEMA 34** motor (`20T` pulley) driving a straddle-mounted **`60T` shoulder pulley** between dual **6204 deep-groove ball bearing** pillow blocks (zero cantilevered shaft load), plus a flanged orange idler tensioner and coaxial rear optical encoder.
@@ -130,7 +132,7 @@ The repository also retains the original full-scale (`780 mm` radius, `Z_shoulde
 
 - **Planar (2D) dynamics:** Lateral ball movement (swing, seam deviation, yaw) and out-of-plane forces are omitted.
 - **Prescribed motion & ideal spin in Manual mode:** Manual mode holds the ball ideally until release and applies an ideal spin couple rather than solving finger slip/contact. Use **Benchtop prototype · adjustable** for the 240-run contact-impulse release model.
-- **Mechanical idealizations:** No motor torque saturation, belt elasticity/slip, drivetrain friction, or structural fatigue modeling in the browser simulation.
+- **Mechanical idealizations:** No motor torque saturation, belt elasticity/slip, drivetrain friction, or structural fatigue modeling in the browser simulation (the NEMA 34 meter reports required vs. rated torque directly).
 - **Windowed impact readouts:** Force, acceleration, and torque readouts use short averaging windows, so displayed impact peaks depend on window length.
 - **Wicket post-impact:** Models a single uniform hinged 3-stump block and omits air drag after stump contact and secondary wood-on-wood collisions.
 - **No experimental calibration:** Results are analytical/numerical model predictions only.
@@ -141,18 +143,18 @@ The repository also retains the original full-scale (`780 mm` radius, `Z_shoulde
 
 | File / Folder | Purpose |
 | --- | --- |
-| `index.html` | Self-contained built V9 simulator (`8.65 MB`, deployed directly to Vercel) |
+| `index.html` | Self-contained built V9 simulator (`8.66 MB`, deployed directly to Vercel) |
 | `index.template` | HTML/CSS template with `__MESH__`, `__RUNS__`, and `__ENGINE__` placeholders |
-| `lab.js` | WebGL 2 renderer, 8-link V9 Manual inverse-dynamics solver, flight integrator, and wicket collision |
+| `lab.js` | WebGL 2 PBR-shaded renderer, Pitch Stand mesh, 8-link V9 inverse dynamics, Air compare, and wicket collision |
 | `preview.py` | Local Python preview server serving `http://127.0.0.1:8767/` |
 | `physics.py` | Forward planar rigid-ball contact solver generating the 240 V9 benchtop sweep cases |
-| `pitchphysics.py` | Extended solver adding quadratic air drag and Magnus lift for the 3 fast presets (`58`/`62`/`66 rad/s`) |
+| `pitchphysics.py` | Extended solver adding quadratic air drag and Magnus lift for the 3 `1.45 m` stand fast presets (`58`/`62`/`66 rad/s`) |
 | `verify.py` | Numerical consistency checks across all 240 sweep cases + 3 fast presets (`8.41 × 10⁻⁵ J` peak residual) |
 | `run11.py` | Rebuilds standalone `index.html` from `index.template`, `fusion.json`, `runs.json`, and `lab.js` |
-| `check11.cjs` | Node.js verification script for 8-link V9 Manual coupled-arm mode (36 cases, `1.53 × 10⁻⁸` residual) |
+| `check11.cjs` | Node.js verification script for 8-link V9 Manual coupled-arm mode across both mount heights (96 cases, `1.53 × 10⁻⁸` residual) |
 | `fusion.json` | Triangulated 179-part V9 Fusion 360 mesh data + `380`/`440 mm` arm/belt variants (`183` meshes) |
 | `v9_inertias.json` | Exact Fusion B-Rep planar rigid-body inertias (`m, r_cm, I_cm`) for `380`, `410`, and `440 mm` builds |
-| `runs.json` | Precomputed 240 V9 benchtop sweep cases + 3 fast presets (base64 Float32 arrays) |
+| `runs.json` | Precomputed 240 V9 benchtop sweep cases + 3 `1.45 m` Pitch Stand fast presets (base64 Float32 arrays) |
 | `cad/V9.f3d`, `cad/V9.step`, `cad/V9_mass.json` | Active V9 benchtop lab prototype (179 solids, 4040 frame, NEMA 34 + HTD-5M belt, TPU gripper) |
 | `cad/V9.py`, `cad/V9.manifest` | Parametric Fusion 360 generator for the V9 benchtop prototype with live `MotionLinks` |
 | `cad/V8.f3d`, `cad/V8.step`, `cad/V8_mass.json` | Archived full-scale V8 native Fusion archive, STEP export, and CAD mass table (97 solids) |
@@ -175,13 +177,13 @@ Then visit `http://127.0.0.1:8767/`.
 
 ### Option 3: Recompute, verify, or rebuild (requires Python + NumPy, or Node.js)
 ```bash
-# Re-run all 240 V9 benchtop cases + 3 aerodynamic fast presets (overwrites runs.json)
+# Re-run all 240 V9 benchtop cases + 3 aerodynamic 1.45 m stand presets (overwrites runs.json)
 python3 pitchphysics.py
 
 # Verify all 243 precomputed NumPy runs
 python3 verify.py
 
-# Verify 8-link V9 Manual coupled-arm inverse dynamics (36 cases)
+# Verify 8-link V9 Manual coupled-arm inverse dynamics across both mount heights (96 cases)
 node check11.cjs
 
 # Rebuild standalone index.html
