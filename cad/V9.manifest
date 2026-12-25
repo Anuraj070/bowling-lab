@@ -1,0 +1,9 @@
+{
+  "autodeskProduct": "Fusion360",
+  "type": "script",
+  "author": "Anuraj Satav | Physics project",
+  "description": {"": "Build V9 benchtop 4040-extrusion bowling releasing arm lab prototype in Fusion Hybrid Design."},
+  "supportedOS": "windows|mac",
+  "version": "9.0.0",
+  "editEnabled": true
+}

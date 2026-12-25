@@ -88,9 +88,30 @@ Link masses used in `lab.js` (integrated from CAD mesh volumes and `V7_mass.json
 
 ---
 
-## CAD Model & Engineering Review (V7 → V8)
+## CAD Models & Engineering Evolution (V7 → V8 → V9)
 
-The live WebGL simulator (`index.html`) and precomputed NumPy dataset (`runs.json`) are backed directly by the exported **V7** Fusion 360 assembly (`cad/V7.f3d`, `cad/V7.step`, 96 solids). An automated geometric, mass, and stress audit of V7 identified several mechanical design issues that have been resolved in the updated parametric Fusion generator **[`cad/V8.py`](cad/V8.py)** (verified with [`cad/verify_v8.py`](cad/verify_v8.py)).
+### V9 — Buildable Benchtop Physics-Lab Prototype (`cad/V9.f3d`, `cad/V9.step`)
+
+Built directly inside Autodesk Fusion (`Hybrid Design`, **179 components**, **`23.66 kg`**, `528 × 370 × 1008 mm` lab-bench footprint) using realistic off-the-shelf hardware for a 1st-year engineering physics lab build:
+
+- **4040 T-slot aluminum frame:** True 40×40 mm T-slot perimeter rails on 4 rubber leveling feet (`Z = 0.0 mm`), twin vertical mast towers braced by 6 machined gussets + M8 socket-head cap screws (with recessed Allen sockets and washers) and 2 rear tubular turnbuckle outrigger struts.
+- **Straddle-mounted `3:1` HTD-5M belt drive:** Low-CG finned **NEMA 34** motor (`20T` pulley) driving a straddle-mounted **`60T` shoulder pulley** between dual **6204 deep-groove ball bearing** pillow blocks (zero cantilevered shaft load), plus a flanged orange idler tensioner and coaxial rear optical encoder.
+- **CNC-pocketed tapered I-beam arm (`410 mm` ball radius) + real wrist-flick drive:** Dual-sided stepped weight-relief pockets with chamfered edges, plus a shoulder-root wrist servo driving a protected `16T → 32T` miniature timing belt up the arm to physically actuate the `-15° to +15°` wrist flick.
+- **Contoured TPU-lined gripper & lab controls:** Chamfered billet wrist forks, sculpted fingers and thumb lined with charcoal TPU pads cradling a regulation `Ø72 mm` (`160 g`) stitched cricket ball, detailed MG996R-style trigger servo + billet parallel 4-bar pushrod, rear ribbed driver enclosure with status LED, engraved front nameplate, and front-right mushroom Emergency Stop pod.
+- **Native Autodesk Fusion kernel verification (`Build_6`):**
+  - **`0` B-Rep interferences** (`design.analyzeInterference`) across all **179** solids at rest (`0°`), extreme backswing (`-115°`), and release (`+45°` arm, `+10°` wrist flick, `+95°` open thumb).
+  - **3 live `MotionLinks` verified:** `Belt stage 3:1` (`+60°` motor → `+20.0°` shoulder), `Trigger 4-bar coupler` (`+95°` trigger → `+95.0°` thumb), and `Pushrod parallel stay`.
+  - **Materials (`23.663 kg`):** `77` Aluminum 6061, `69` Steel, `15` Nylon 6, `12` Silicone Rubber, `1` Bronze, `1` calibrated `160 g` cricket ball.
+
+| Front Hero (3/4) | Rear Frame & Belt Drive | NEMA 34 & Pillow Blocks | I-Beam Arm & TPU Gripper | 4040 Base, Driver & E-Stop |
+| :---: | :---: | :---: | :---: | :---: |
+| ![V9 Hero](cad/renders/V9_Hero.png) | ![V9 Rear](cad/renders/V9_Rear.png) | ![V9 Drive](cad/renders/V9_Drive.png) | ![V9 Arm & Wrist](cad/renders/V9_ArmWrist.png) | ![V9 Base](cad/renders/V9_Base.png) |
+
+---
+
+### Full-Scale Simulation CAD Audit (V7 → V8)
+
+The live WebGL simulator (`index.html`) and precomputed NumPy dataset (`runs.json`) are backed directly by the exported full-scale (`780 mm` radius) **V7** Fusion 360 assembly (`cad/V7.f3d`, `cad/V7.step`, 96 solids). An automated geometric, mass, and stress audit of V7 identified several mechanical design issues that were resolved in **[`cad/V8.py`](cad/V8.py)** (`cad/V8.f3d`, `cad/V8.step`, verified with [`cad/verify_v8.py`](cad/verify_v8.py)).
 
 ### Key Findings from the V7 CAD Audit
 
@@ -162,9 +183,11 @@ Built directly inside Autodesk Fusion (`Hybrid Design`, 97 solids, 0 timeline wa
 | `runs.json` | Precomputed 240 sweep cases + 3 fast presets (base64 Float32 arrays) |
 | `V7_mass.json`, `V4B_750_mass.json`, `V4B_800_mass.json` | CAD mass/volume records for the arm variants |
 | `cad/V7.f3d`, `cad/V7.step` | Native Fusion 360 archive and STEP CAD exports (matches web simulator) |
-| `cad/V8.f3d`, `cad/V8.step`, `cad/V8_mass.json` | Verified V8 native Fusion archive, STEP export, and CAD mass table (97 solids) |
-| `cad/V8.py`, `cad/V8.manifest` | Parametric Fusion 360 script bundle generating V8 with all fixes & motion links |
-| `cad/renders/` | Direct Autodesk Fusion renders (`V8View.png`, `V8Rear.png`, `V8Gear.png`, `V8Hand.png`) |
+| `cad/V9.f3d`, `cad/V9.step`, `cad/V9_mass.json` | Buildable V9 benchtop lab prototype (179 solids, 4040 frame, NEMA 34 + HTD-5M belt, TPU gripper) |
+| `cad/V9.py`, `cad/V9.manifest` | Parametric Fusion 360 generator for the V9 benchtop prototype with live `MotionLinks` |
+| `cad/V8.f3d`, `cad/V8.step`, `cad/V8_mass.json` | Verified full-scale V8 native Fusion archive, STEP export, and CAD mass table (97 solids) |
+| `cad/V8.py`, `cad/V8.manifest` | Parametric Fusion 360 script bundle generating full-scale V8 with all fixes & motion links |
+| `cad/renders/` | Direct Autodesk Fusion renders (`V9_*.png` and `V8*.png`) |
 | `cad/verify_v8.py` | Pure-Python geometric, mass, CG, clearance, stress, and clash verifier for `V8.py` |
 
 ---
